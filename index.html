@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mon Arbre Généalogique</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #f4f1ea; color: #2c3e50; }
+  #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 12px; background: #ffffffee; border-bottom: 1px solid #dcd6c8; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  #topbar h1 { font-size: 15px; margin-right: 6px; }
+  .btn { border: 1px solid #b8b0a0; background: #fff; padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .btn:active { background: #ece7db; }
+  .btn.primary { background: #3a6ea5; color: #fff; border-color: #3a6ea5; }
+  .switch { display: flex; align-items: center; gap: 5px; font-size: 13px; background: #fff; border: 1px solid #b8b0a0; border-radius: 8px; padding: 5px 9px; }
+  .switch input { accent-color: #3a6ea5; }
+  #famFilter { border: 1px solid #b8b0a0; border-radius: 8px; padding: 6px 8px; font-size: 13px; width: 110px; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .panel { position: fixed; z-index: 30; background: #fff; border: 1px solid #c9c2b2; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+    padding: 14px; width: min(320px, calc(100vw - 24px)); max-height: 82vh; overflow-y: auto; }
+  .panel h2 { font-size: 15px; margin-bottom: 10px; }
+  .panel label { display: block; font-size: 12px; margin: 8px 0 3px; color: #6b6355; }
+  .panel input[type=text], .panel input[type=date] { width: 100%; border: 1px solid #ccc; border-radius: 8px; padding: 7px 8px; font-size: 14px; }
+  .panel .row { display: flex; gap: 8px; margin-top: 12px; }
+  .panel .row .btn { flex: 1; }
+  .panel .photos { display: flex; gap: 8px; margin-top: 10px; }
+  .panel .photos > div { flex: 1; text-align: center; font-size: 11px; color: #6b6355; }
+  .panel .photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid #ddd; background: #eee; min-height: 40px; }
+  .panel .photos input { display: none; }
+  .panel .photos .ph { cursor: pointer; }
+  .hidden { display: none !important; }
+  #linkPanel { width: min(280px, calc(100vw - 24px)); }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #2c3e50; color: #fff; font-size: 13px;
+    padding: 8px 14px; border-radius: 20px; z-index: 50; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #hint { position: fixed; bottom: 10px; left: 10px; z-index: 10; font-size: 11px; color: #8a8272; background: #ffffffcc; padding: 4px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>🌳 Mon Arbre</h1>
+  <button class="btn primary" id="btnZoomFit">Recentrer</button>
+  <label class="switch"><input type="checkbox" id="bloodOnly"> Sang uniquement</label>
+  <input type="text" id="famFilter" placeholder="Famille : ex. Dupont" list="famList">
+  <datalist id="famList"></datalist>
+  <button class="btn" id="btnExport">Exporter</button>
+  <button class="btn" id="btnImport">Importer</button>
+  <button class="btn primary" id="btnInstall" style="display:none">📱 Installer l'app</button>
+  <input type="file" id="importFile" accept=".json" style="display:none">
+</div>
+
+<canvas id="cv"></canvas>
+<div id="hint">Cercle : infos · + : ajouter un proche · Appui long + glisser : créer un lien · Cœur : voir le lien</div>
+
+<div id="memberPanel" class="panel hidden"></div>
+<div id="linkPanel" class="panel hidden"></div>
+<div id="typeChooser" class="panel hidden"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+// ---------- Mode PWA (application installable sur mobile) ----------
+(function makePWA() {
+  try {
+    // Icône générée localement (arbre sur fond pastel)
+    function makeIcon(size) {
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const g = c.getContext("2d");
+      g.fillStyle = "#3a6ea5";
+      g.fillRect(0, 0, size, size);
+      g.font = `${size * 0.62}px sans-serif`;
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText("🌳", size / 2, size * 0.58);
+      return c.toDataURL("image/png");
+    }
+    const manifest = {
+      name: "Mon Arbre Généalogique",
+      short_name: "Mon Arbre",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#f4f1ea",
+      theme_color: "#3a6ea5",
+      description: "Créez et partagez votre arbre généalogique",
+      icons: [
+        { src: makeIcon(192), sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: makeIcon(512), sizes: "512x512", type: "image/png", purpose: "any" }
+      ]
+    };
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest));
+    document.head.appendChild(link);
+
+    // iOS : icône sur l'écran d'accueil + mode plein écran
+    const touch = document.createElement("link");
+    touch.rel = "apple-touch-icon";
+    touch.href = makeIcon(180);
+    document.head.appendChild(touch);
+    const meta1 = document.createElement("meta");
+    meta1.name = "apple-mobile-web-app-capable"; meta1.content = "yes";
+    document.head.appendChild(meta1);
+    const meta2 = document.createElement("meta");
+    meta2.name = "apple-mobile-web-app-status-bar-style"; meta2.content = "default";
+    document.head.appendChild(meta2);
+    const meta3 = document.createElement("meta");
+    meta3.name = "mobile-web-app-capable"; meta3.content = "yes";
+    document.head.appendChild(meta3);
+  } catch (e) {}
+})();
+
+
+// ---------- État ----------
+let state = { members: [], relations: [], nextId: 1, meId: null };
+const R = 42;               // rayon d'un cercle
+const PLUS = 26;            // distance des "+" depuis le bord du cercle
+
+// Filtres (déclarés tôt car utilisés dès le premier dessin)
+const bloodOnly = document.getElementById("bloodOnly");
+const famFilter = document.getElementById("famFilter");
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+// Caméra
+let cam = { x: 0, y: 0, s: 1 };
+let W = 0, H = 0;
+
+function resize() { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; draw(); }
+addEventListener("resize", resize);
+
+// ---------- Persistance ----------
+const LS_KEY = "arbre-genealo-v1";
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {} }
+function load() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) { state = JSON.parse(raw); return; }
+  } catch(e) {}
+  // Premier lancement : un seul cercle "?"
+  state.members.push({ id: 1, name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoYoung: null, photoOld: null, x: 0, y: 0 });
+  state.nextId = 2;
+}
+
+// ---------- Utilitaires ----------
+function byId(id) { return state.members.find(m => m.id === id); }
+function lastName(m) {
+  const p = (m.name || "").trim().split(/\s+/);
+  return p.length > 1 ? p[p.length - 1] : "";
+}
+// Nom de famille "de sang" : le nom de jeune fille s'il est renseigné, sinon le nom actuel
+function familyName(m) { return (m.maiden || "").trim() || lastName(m); }
+function displayName(m) { return m.name ? m.name : "?"; }
+function nextId() { return state.nextId++; }
+function edgesOf(id) { return state.relations.filter(r => r.a === id || r.b === id); }
+function bloodConnected(rootId) {
+  const seen = new Set([rootId]); const q = [rootId];
+  while (q.length) {
+    const cur = q.shift();
+    for (const r of state.relations) {
+      if (r.type === "spouse") continue;
+      const other = r.a === cur ? r.b : (r.b === cur ? r.a : null);
+      if (other !== null && !seen.has(other)) { seen.add(other); q.push(other); }
+    }
+  }
+  return seen;
+}
+function visibleMembers() {
+  let ms = state.members;
+  if (bloodOnly.checked) {
+    // En mode "sang uniquement" : part de "moi" si défini, sinon du premier lien de sang
+    let bloodRoot = state.meId && byId(state.meId);
+    if (!bloodRoot) bloodRoot = state.members.find(m => edgesOf(m.id).some(r => r.type !== "spouse")) || state.members[0];
+    const blood = bloodRoot ? bloodConnected(bloodRoot.id) : new Set();
+    ms = ms.filter(m => blood.has(m.id));
+  }
+  const f = famFilter.value.trim().toLowerCase();
+  if (f) ms = ms.filter(m => familyName(m).toLowerCase().includes(f) || lastName(m).toLowerCase().includes(f));
+  return ms;
+}
+function visibleRelations(vis) {
+  const ids = new Set(vis.map(m => m.id));
+  return state.relations.filter(r => ids.has(r.a) && ids.has(r.b));
+}
+
+// ---------- Rendu ----------
+const colors = { parent: "#7a6a53", spouse: "#c0392b", sibling: "#3d8b5f" };
+const images = new Map();
+const renderURLs = new Map(); // dataURL -> blobURL (pour l'affichage)
+function getImg(dataURL) {
+  if (!dataURL) return null;
+  if (images.has(dataURL)) { const c = images.get(dataURL); return c && c.complete && c.naturalWidth ? c : null; }
+  const im = new Image();
+  im.onload = () => { images.set(dataURL, im); draw(); };
+  im.onerror = () => { images.set(dataURL, null); };
+  im.src = renderURLs.get(dataURL) || dataURL;
+  images.set(dataURL, null);
+  return null;
+}
+
+function toScreen(x, y) { return { x: (x - cam.x) * cam.s + W/2, y: (y - cam.y) * cam.s + H/2 }; }
+function toWorld(x, y) { return { x: (x - W/2) / cam.s + cam.x, y: (y - H/2) / cam.s + cam.y }; }
+
+let plusHit = [];
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#f4f1ea";
+  ctx.fillRect(0, 0, W, H);
+
+  const vis = visibleMembers();
+  const rels = visibleRelations(vis);
+  plusHit = [];
+
+  // Liens
+  for (const r of rels) {
+    const A = byId(r.a), B = byId(r.b);
+    if (!A || !B) continue;
+    const p1 = toScreen(A.x, A.y), p2 = toScreen(B.x, B.y);
+    const mid = { x: (p1.x + p2.x)/2, y: (p1.y + p2.y)/2 };
+    ctx.strokeStyle = colors[r.type] || "#888";
+    ctx.lineWidth = Math.max(2, 3 * cam.s * (r === activeRelation ? 1.6 : 1));
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    // pastille au milieu (cible de clic)
+    ctx.beginPath(); ctx.arc(mid.x, mid.y, 9 * cam.s, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.strokeStyle = colors[r.type]; ctx.lineWidth = 2; ctx.stroke();
+    if (r.type === "spouse") {
+      ctx.fillStyle = "#c0392b";
+      ctx.font = `${Math.max(8, 11 * cam.s)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("♥", mid.x, mid.y);
+    }
+  }
+
+  // Ligne temporaire pendant un glisser de lien
+  if (linkDrag && linkDrag.to) {
+    const p1 = toScreen(linkDrag.fromM.x, linkDrag.fromM.y);
+    const p2 = toScreen(linkDrag.to.x, linkDrag.to.y);
+    ctx.strokeStyle = "#3a6ea5"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Membres
+  for (const m of vis) {
+    const p = toScreen(m.x, m.y);
+    const r = R * cam.s;
+    const selected = selectedId === m.id;
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = m.name ? "#ffffff" : "#e8e2d4";
+    ctx.fill();
+    ctx.lineWidth = (selected ? 5 : 3) * Math.max(1, cam.s);
+    ctx.strokeStyle = selected ? "#3a6ea5" : (m.death ? "#555" : "#8b7d5f");
+    ctx.stroke();
+
+    const im = getImg(m.photoYoung || m.photoOld);
+    if (im) {
+      ctx.save(); ctx.clip();
+      const iw = im.naturalWidth, ih = im.naturalHeight, s = Math.max(2*r/iw, 2*r/ih);
+      ctx.drawImage(im, p.x - iw*s/2, p.y - ih*s/2, iw*s, ih*s);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#9a917e";
+      ctx.font = `bold ${Math.max(10, r * 0.9)}px sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("?", p.x, p.y + r * 0.05);
+    }
+    ctx.restore();
+
+    // Prénom en haut, nom de famille en dessous, "née X" si nom de jeune fille
+    if (m.name) {
+      const parts = m.name.trim().split(/\s+/);
+      const first = parts.slice(0, -1).join(" ");
+      const last = parts[parts.length - 1];
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#2c3e50";
+      ctx.font = `600 ${Math.max(9, 13 * cam.s)}px sans-serif`;
+      const sexSym = m.sex === "F" ? " ♀" : m.sex === "M" ? " ♂" : "";
+      const noteSym = m.notes ? " ✎" : "";
+      ctx.fillText(first + sexSym + noteSym, p.x, p.y + r + 14 * cam.s);
+      if (parts.length > 1) {
+        ctx.font = `bold ${Math.max(9, 13 * cam.s)}px sans-serif`;
+        ctx.fillText(last, p.x, p.y + r + 28 * cam.s);
+      }
+      let baseY = parts.length > 1 ? 42 : 28;
+      if (m.maiden && m.maiden.trim() && m.maiden.trim() !== last) {
+        ctx.fillStyle = "#3d8b5f"; ctx.font = `italic ${Math.max(7, 10 * cam.s)}px sans-serif`;
+        ctx.fillText("née " + m.maiden.trim(), p.x, p.y + r + baseY * cam.s);
+        baseY += 14;
+      }
+      if (m.birth) {
+        ctx.fillStyle = "#8a8272"; ctx.font = `${Math.max(7, 10 * cam.s)}px sans-serif`;
+        ctx.fillText((m.birth) + (m.birthPlace ? " · " + m.birthPlace : ""), p.x, p.y + r + baseY * cam.s);
+        baseY += 14;
+      }
+      if (m.job) {
+        ctx.fillStyle = "#3a6ea5"; ctx.font = `italic ${Math.max(7, 10 * cam.s)}px sans-serif`;
+        ctx.fillText(m.job, p.x, p.y + r + baseY * cam.s);
+      }
+    }
+
+    // Badge "MOI" (étoile dorée au-dessus du cercle)
+    if (state.meId === m.id) {
+      ctx.fillStyle = "#e2a50d";
+      ctx.font = `bold ${Math.max(10, r * 0.55)}px sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("★ MOI", p.x, p.y - r - 10 * cam.s);
+    }
+
+    // "+" autour du membre sélectionné (ou survolé à la souris)
+    if (selected || (hoverId === m.id && !isTouch)) {
+      drawPlus(p.x, p.y - r - PLUS * cam.s, "parent", m);
+      drawPlus(p.x, p.y + r + PLUS * cam.s, "child", m);
+      drawPlus(p.x - r - PLUS * cam.s, p.y, "sibling", m);
+      drawPlus(p.x + r + PLUS * cam.s, p.y, "spouse", m);
+    }
+  }
+}
+
+function drawPlus(x, y, type, m) {
+  const s = 11 * cam.s;
+  ctx.beginPath(); ctx.arc(x, y, s, 0, Math.PI * 2);
+  ctx.fillStyle = "#3d8b5f"; ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, 2 * cam.s); ctx.stroke();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(2, 2.4 * cam.s);
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.5, y); ctx.lineTo(x + s * 0.5, y);
+  ctx.moveTo(x, y - s * 0.5); ctx.lineTo(x, y + s * 0.5);
+  ctx.stroke();
+  const w = toWorld(x, y);
+  plusHit.push({ x: w.x, y: w.y, type, member: m });
+}
+
+// ---------- Interaction pointeur ----------
+let selectedId = null, hoverId = null, activeRelation = null;
+let isTouch = false;
+const pointers = new Map();
+
+let mode = null, last = null, pinchDist = 0, longTimer = null, moved = false;
+let linkDrag = null;
+
+function pos(e) { return { x: e.clientX * devicePixelRatio, y: e.clientY * devicePixelRatio }; }
+function toWorldP(e) { const p = pos(e); return toWorld(p.x, p.y); }
+
+function startLongPress(m) {
+  clearTimeout(longTimer);
+  longTimer = setTimeout(() => {
+    if (mode !== "member-press" || moved) return;
+    mode = "link-drag";
+    linkDrag = { fromM: m, to: null };
+    if (navigator.vibrate) navigator.vibrate(30);
+    closePanels();
+  }, 450);
+}
+
+cv.addEventListener("pointerdown", e => {
+  isTouch = e.pointerType !== "mouse";
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, pos(e));
+  if (pointers.size === 2) {
+    clearTimeout(longTimer); mode = null; linkDrag = null;
+    const [p1, p2] = [...pointers.values()];
+    pinchDist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    return;
+  }
+  moved = false;
+  const w = toWorldP(e);
+  last = pos(e);
+
+  for (const p of plusHit) {
+    if (Math.hypot(w.x - p.x, w.y - p.y) < 16) { addRelative(p.member, p.type); return; }
+  }
+  const m = memberAt(w);
+  if (m) { mode = "member-press"; startLongPress(m); return; }
+  const rel = relationAt(w);
+  if (rel) { showLinkPanel(rel, e.clientX, e.clientY); return; }
+  mode = "pan";
+  closePanels(); draw();
+});
+
+cv.addEventListener("pointermove", e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
+  if (pointers.size === 2) {
+    const [p1, p2] = [...pointers.values()];
+    const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    if (pinchDist > 0) zoomAt((p1.x + p2.x)/2, (p1.y + p2.y)/2, d / pinchDist);
+    pinchDist = d;
+    return;
+  }
+  const p = pos(e);
+  if (e.pointerType === "mouse" && !mode) {
+    const w = toWorldP(e); const m = memberAt(w);
+    const h = m ? m.id : null;
+    if (h !== hoverId) { hoverId = h; draw(); }
+    cv.style.cursor = m ? "pointer" : "grab";
+  }
+  if (!last) return;
+  const dx = p.x - last.x, dy = p.y - last.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+  if (mode === "pan" || mode === "member-press") {
+    if (mode === "member-press" && moved) clearTimeout(longTimer);
+    cam.x -= dx / cam.s; cam.y -= dy / cam.s;
+  } else if (mode === "link-drag") {
+    linkDrag.to = toWorldP(e);
+  }
+  last = p;
+  draw();
+});
+
+function endPointer(e) {
+  clearTimeout(longTimer);
+  pointers.delete(e.pointerId);
+  if (mode === "member-press" && !moved) {
+    const w = toWorldP(e); const m = memberAt(w);
+    if (m) { selectedId = m.id; showMemberPanel(m); }
+  } else if (mode === "pan" && !moved) {
+    // simple tap sur le fond : désélectionner (mais pas pendant un déplacement)
+    selectedId = null;
+  } else if (mode === "link-drag" && linkDrag) {
+    const w = toWorldP(e); const target = memberAt(w);
+    if (target && target.id !== linkDrag.fromM.id) {
+      showTypeChooser(linkDrag.fromM, target, e.clientX, e.clientY);
+    }
+    linkDrag = null;
+  }
+  if (pointers.size < 2) pinchDist = 0;
+  mode = null; last = null;
+  draw();
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+
+function memberAt(w) {
+  let best = null, bd = R + 4;
+  for (const m of visibleMembers()) {
+    const d = Math.hypot(m.x - w.x, m.y - w.y);
+    if (d < bd) { bd = d; best = m; }
+  }
+  return best;
+}
+function relationAt(w) {
+  let best = null, bd = 14;
+  for (const r of visibleRelations(visibleMembers())) {
+    const A = byId(r.a), B = byId(r.b);
+    if (!A || !B) continue;
+    const mx = (A.x + B.x)/2, my = (A.y + B.y)/2;
+    const d = Math.hypot(mx - w.x, my - w.y);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function zoomAt(sx, sy, factor) {
+  const ns = Math.min(2.5, Math.max(0.15, cam.s * factor));
+  const before = toWorld(sx, sy);
+  cam.s = ns;
+  const after = toWorld(sx, sy);
+  cam.x += before.x - after.x; cam.y += before.y - after.y;
+  draw();
+}
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const p = pos(e);
+  zoomAt(p.x, p.y, e.deltaY < 0 ? 1.12 : 1/1.12);
+}, { passive: false });
+
+// ---------- Ajout de proches via les "+" ----------
+function addRelative(m, type) {
+  const dx = { parent: 0, child: 0, sibling: -1, spouse: 1 }[type];
+  const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
+  const dist = 160;
+  const nm = { id: nextId(), name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "",
+    photoYoung: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
+  state.members.push(nm);
+  addRelation(type, m, nm);
+  selectedId = nm.id;
+  save(); draw();
+  toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : "Conjoint ajouté");
+}
+function addRelation(type, A, B) {
+  if (type === "parent") state.relations.push({ id: nextId(), type: "parent", a: A.id, b: B.id });
+  else if (type === "child") state.relations.push({ id: nextId(), type: "parent", a: B.id, b: A.id });
+  else state.relations.push({ id: nextId(), type, a: A.id, b: B.id });
+}
+
+// ---------- Panneau membre ----------
+const memberPanel = document.getElementById("memberPanel");
+function showMemberPanel(m) {
+  closePanels();
+  memberPanel.innerHTML = `
+    <h2>${m.name || "Nouvelle personne"}</h2>
+    <label>Nom complet (prénom + nom de famille)</label>
+    <input type="text" id="fName" value="${escAttr(m.name)}" placeholder="ex. Jean Dupont">
+    <label>Nom de jeune fille (nom de naissance, si changé après mariage)</label>
+    <input type="text" id="fMaiden" value="${escAttr(m.maiden || "")}" placeholder="ex. Dupont">
+    <label>Date de naissance</label><input type="date" id="fBirth" value="${m.birth}">
+    <label>Lieu de naissance</label>
+    <input type="text" id="fBirthPlace" value="${escAttr(m.birthPlace || "")}" placeholder="ex. Lyon, France">
+    <label>Métier</label>
+    <input type="text" id="fJob" value="${escAttr(m.job || "")}" placeholder="ex. Boulanger">
+    <label>Date de mariage</label><input type="date" id="fMarriage" value="${m.marriage}">
+    <label>Date de décès (vide si vivant)</label><input type="date" id="fDeath" value="${m.death}">
+    <label>Lieu de décès</label>
+    <input type="text" id="fDeathPlace" value="${escAttr(m.deathPlace || "")}" placeholder="ex. Paris, France">
+    <label>Sexe</label>
+    <select id="fSex" style="width:100%;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px">
+      <option value="">Non renseigné</option>
+      <option value="F"${m.sex === "F" ? " selected" : ""}>Femme</option>
+      <option value="M"${m.sex === "M" ? " selected" : ""}>Homme</option>
+    </select>
+    <label>Notes libres (anecdotes, histoire de vie…)</label>
+    <textarea id="fNotes" style="width:100%;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px;min-height:70px;resize:vertical">${escHTML(m.notes || "")}</textarea>
+    <div class="photos">
+      <div class="ph" id="phYoung">
+        <img id="imgYoung" src="${m.photoYoung || ""}" alt="">
+        <span>Photo jeune</span>
+        <input type="file" accept="image/*" id="fileYoung">
+      </div>
+      <div class="ph" id="phOld">
+        <img id="imgOld" src="${m.photoOld || ""}" alt="">
+        <span>Photo âgée</span>
+        <input type="file" accept="image/*" id="fileOld">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="fSave">Enregistrer</button>
+      <button class="btn" id="fMe">${state.meId === m.id ? "★ C'est moi" : "☆ C'est moi"}</button>
+      <button class="btn" id="fDelete">Suppr.</button>
+    </div>`;
+  memberPanel.classList.remove("hidden");
+
+  document.getElementById("phYoung").onclick = () => document.getElementById("fileYoung").click();
+  document.getElementById("phOld").onclick = () => document.getElementById("fileOld").click();
+  document.getElementById("fileYoung").onchange = e => readPhoto(e, m, "photoYoung");
+  document.getElementById("fileOld").onchange = e => readPhoto(e, m, "photoOld");
+  // Lit le formulaire et l'applique à la personne SANS fermer le panneau
+  function readForm() {
+    m.name = document.getElementById("fName").value.trim();
+    m.maiden = document.getElementById("fMaiden").value.trim();
+    m.birth = document.getElementById("fBirth").value;
+    m.birthPlace = document.getElementById("fBirthPlace").value.trim();
+    m.job = document.getElementById("fJob").value.trim();
+    m.marriage = document.getElementById("fMarriage").value;
+    m.death = document.getElementById("fDeath").value;
+    m.deathPlace = document.getElementById("fDeathPlace").value.trim();
+    m.sex = document.getElementById("fSex").value;
+    m.notes = document.getElementById("fNotes").value;
+  }
+  document.getElementById("fSave").onclick = () => {
+    readForm();
+    save(); memberPanel.classList.add("hidden"); refreshFamList(); draw();
+    toast("Informations enregistrées");
+  };
+  document.getElementById("fMe").onclick = () => {
+    readForm(); // conserver ce qui est saisi avant de rafraîchir la fiche
+    const devientMoi = state.meId !== m.id;
+    state.meId = devientMoi ? m.id : null;
+    save();
+    const btn = document.getElementById("fMe");
+    btn.textContent = devientMoi ? "★ C'est moi" : "☆ C'est moi";
+    draw();
+    toast(devientMoi ? "Cette personne est maintenant « moi »" : "« Moi » retiré");
+  };
+  document.getElementById("fDelete").onclick = () => {
+    state.members = state.members.filter(x => x.id !== m.id);
+    state.relations = state.relations.filter(r => r.a !== m.id && r.b !== m.id);
+    if (selectedId === m.id) selectedId = null;
+    if (state.meId === m.id) state.meId = null;
+    save(); memberPanel.classList.add("hidden"); draw();
+  };
+}
+function readPhoto(e, m, key) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    m[key] = rd.result;                       // dataURL conservé pour l'export
+    try { renderURLs.set(rd.result, URL.createObjectURL(f)); } catch(err) {}
+    images.delete(rd.result);                  // forcer le rechargement de l'image
+    save(); showMemberPanel(m); draw();
+    toast("Photo ajoutée");
+  };
+  rd.readAsDataURL(f);
+}
+function escAttr(s) { return (s || "").replace(/"/g, "&quot;"); }
+function escHTML(s) { return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+// ---------- Panneau lien ----------
+const linkPanel = document.getElementById("linkPanel");
+function relationLabel(r) {
+  const A = byId(r.a), B = byId(r.b);
+  if (r.type === "parent") return `${displayName(A)} est le parent de ${displayName(B)}`;
+  if (r.type === "spouse") return `${displayName(A)} ♥ ${displayName(B)}`;
+  return `${displayName(A)} et ${displayName(B)} : frère / sœur`;
+}
+function showLinkPanel(r, cx, cy) {
+  closePanels();
+  activeRelation = r;
+  const A = byId(r.a), B = byId(r.b);
+  let html = `<h2>${relationLabel(r)}</h2>`;
+  if (r.type === "spouse") {
+    html += `<label>Date de mariage</label><input type="date" id="relDate" value="${r.marriage || ""}">`;
+  }
+  html += `<div class="row">
+      <button class="btn primary" id="relAddChild">Ajouter un enfant</button>
+      <button class="btn" id="relDelete">Supprimer le lien</button>
+    </div>`;
+  linkPanel.innerHTML = html;
+  linkPanel.classList.remove("hidden");
+  linkPanel.style.left = Math.max(8, Math.min(cx + 10, innerWidth - 290)) + "px";
+  linkPanel.style.top = Math.max(56, cy - 40) + "px";
+  document.getElementById("relDelete").onclick = () => {
+    state.relations = state.relations.filter(x => x !== r);
+    activeRelation = null; save(); closePanels(); draw();
+  };
+  document.getElementById("relAddChild").onclick = () => {
+    const nm = { id: nextId(), name: "", maiden: "", birth: "", marriage: "", death: "", photoYoung: null, photoOld: null,
+      x: (A.x + B.x)/2, y: Math.max(A.y, B.y) + 160 };
+    state.members.push(nm);
+    state.relations.push({ id: nextId(), type: "parent", a: A.id, b: nm.id });
+    state.relations.push({ id: nextId(), type: "parent", a: B.id, b: nm.id });
+    activeRelation = null; save(); closePanels(); selectedId = nm.id; showMemberPanel(nm); draw();
+  };
+  const relDate = document.getElementById("relDate");
+  if (relDate) relDate.onchange = () => { r.marriage = relDate.value; save(); draw(); };
+}
+
+// ---------- Choix du type de lien ----------
+const typeChooser = document.getElementById("typeChooser");
+function showTypeChooser(fromM, toM, cx, cy) {
+  closePanels();
+  const mk = (type, label) => `<button class="btn" style="width:100%;margin:4px 0" data-t="${type}">${label}</button>`;
+  typeChooser.innerHTML = `
+    <h2>Quel lien entre ${displayName(fromM)} et ${displayName(toM)} ?</h2>
+    ${mk("parent", "↓ " + displayName(fromM) + " est parent de " + displayName(toM))}
+    ${mk("child", "↑ " + displayName(toM) + " est parent de " + displayName(fromM))}
+    ${mk("sibling", "≡ Frère / sœur")}
+    ${mk("spouse", "♥ Mari / femme")}`;
+  typeChooser.classList.remove("hidden");
+  typeChooser.style.left = Math.max(8, Math.min(cx + 10, innerWidth - 290)) + "px";
+  typeChooser.style.top = Math.max(56, cy - 60) + "px";
+  typeChooser.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+    const existing = state.relations.find(r =>
+      (r.a === fromM.id && r.b === toM.id) || (r.a === toM.id && r.b === fromM.id));
+    if (existing) { toast("Un lien existe déjà entre ces deux personnes"); }
+    else { addRelation(b.dataset.t, fromM, toM); save(); toast("Lien créé"); }
+    closePanels(); draw();
+  });
+}
+function closePanels() {
+  memberPanel.classList.add("hidden");
+  linkPanel.classList.add("hidden");
+  typeChooser.classList.add("hidden");
+  activeRelation = null;
+}
+
+// ---------- Toast ----------
+let toastT = null;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.style.opacity = 0, 1800);
+}
+
+// ---------- Filtres ----------
+bloodOnly.onchange = () => { draw(); toast(bloodOnly.checked ? "Conjoints et alliés masqués" : "Tout le monde affiché"); };
+famFilter.oninput = () => { draw(); };
+function refreshFamList() {
+  const names = [...new Set(state.members.map(familyName).filter(Boolean))];
+  document.getElementById("famList").innerHTML = names.map(n => `<option value="${escAttr(n)}">`).join("");
+}
+refreshFamList();
+
+// ---------- Export / Import ----------
+document.getElementById("btnExport").onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "arbre-genealogique.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("Arbre exporté : envoie le fichier à ta famille !");
+};
+document.getElementById("btnImport").onclick = () => document.getElementById("importFile").click();
+document.getElementById("importFile").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const data = JSON.parse(rd.result);
+      if (!Array.isArray(data.members)) throw 0;
+      state = data;
+      if (!state.nextId) state.nextId = Math.max(0, ...state.members.map(m => m.id)) + 1;
+      save(); refreshFamList(); fitView(); closePanels(); draw();
+      toast("Arbre importé !");
+    } catch { toast("Fichier invalide"); }
+  };
+  rd.readAsText(f);
+  e.target.value = "";
+};
+
+// ---------- Installation PWA ----------
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  document.getElementById("btnInstall").style.display = "";
+});
+document.getElementById("btnInstall").onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  document.getElementById("btnInstall").style.display = "none";
+};
+
+// ---------- Recentrer ----------
+function fitView() {
+  // Si "moi" est défini, on revient sur cette personne avec un zoom confortable
+  const me = state.meId && byId(state.meId);
+  if (me) {
+    cam.x = me.x; cam.y = me.y;
+    cam.s = 0.55; // assez dézoomé pour voir parents, enfants, frères et conjoint
+    return;
+  }
+  const vis = state.members;
+  if (!vis.length) return;
+  const xs = vis.map(m => m.x), ys = vis.map(m => m.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  cam.x = (minX + maxX) / 2; cam.y = (minY + maxY) / 2;
+  const pad = 280;
+  cam.s = Math.min(2, Math.max(0.15, Math.min(W / Math.max(maxX - minX + pad * 2, 300), H / Math.max(maxY - minY + pad * 2, 300))));
+}
+document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
+load();
+resize();
+fitView();
+draw();
+</script>
+</body>
+</html>

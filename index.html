@@ -599,16 +599,19 @@ function showMemberPanel(m) {
         <img id="imgKid" src="${m.photoKid || ""}" alt="">
         <span>3-5 ans</span>
         <input type="file" accept="image/*" id="fileKid">
+        <button class="btn" style="width:100%;margin-top:2px;font-size:10px;padding:2px 0" id="delKid">✕ Retirer</button>
       </div>
       <div class="ph" id="phAdult">
         <img id="imgAdult" src="${m.photoAdult || ""}" alt="">
         <span>~30 ans</span>
         <input type="file" accept="image/*" id="fileAdult">
+        <button class="btn" style="width:100%;margin-top:2px;font-size:10px;padding:2px 0" id="delAdult">✕ Retirer</button>
       </div>
       <div class="ph" id="phOld">
         <img id="imgOld" src="${m.photoOld || ""}" alt="">
         <span>60 ans et +</span>
         <input type="file" accept="image/*" id="fileOld">
+        <button class="btn" style="width:100%;margin-top:2px;font-size:10px;padding:2px 0" id="delOld">✕ Retirer</button>
       </div>
     </div>
     <div class="row">
@@ -624,6 +627,16 @@ function showMemberPanel(m) {
   document.getElementById("fileKid").onchange = e => readPhoto(e, m, "photoKid");
   document.getElementById("fileAdult").onchange = e => readPhoto(e, m, "photoAdult");
   document.getElementById("fileOld").onchange = e => readPhoto(e, m, "photoOld");
+  const rmPhoto = (key) => (ev) => {
+    ev.stopPropagation();
+    if (!m[key]) return;
+    m[key] = null;
+    save(); showMemberPanel(m); draw();
+    toast("Photo retirée");
+  };
+  document.getElementById("delKid").onclick = rmPhoto("photoKid");
+  document.getElementById("delAdult").onclick = rmPhoto("photoAdult");
+  document.getElementById("delOld").onclick = rmPhoto("photoOld");
   // Lit le formulaire et l'applique à la personne SANS fermer le panneau
   function readForm() {
     m.name = document.getElementById("fName").value.trim();

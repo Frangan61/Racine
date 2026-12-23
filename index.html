@@ -46,6 +46,8 @@
   <datalist id="famList"></datalist>
   <button class="btn" id="btnExport">Exporter</button>
   <button class="btn" id="btnImport">Importer</button>
+  <button class="btn" id="btnShare">Partager</button>
+  <button class="btn" id="btnRequest">Demande</button>
   <button class="btn" id="btnSync">☁ GitHub</button>
   <button class="btn primary" id="btnInstall" style="display:none">📱 Installer l'app</button>
   <input type="file" id="importFile" accept=".json" style="display:none">
@@ -58,6 +60,10 @@
 <div id="linkPanel" class="panel hidden"></div>
 <div id="typeChooser" class="panel hidden"></div>
 <div id="syncPanel" class="panel hidden"></div>
+<div id="sharePanel" class="panel hidden"></div>
+<div id="requestPanel" class="panel hidden"></div>
+<div id="demandePanel" class="panel hidden"></div>
+<div id="mergePanel" class="panel hidden"></div>
 <div id="toast"></div>
 
 <script>
@@ -666,6 +672,10 @@ function closePanels() {
   linkPanel.classList.add("hidden");
   typeChooser.classList.add("hidden");
   syncPanel.classList.add("hidden");
+  sharePanel.classList.add("hidden");
+  requestPanel.classList.add("hidden");
+  demandePanel.classList.add("hidden");
+  mergePanel.classList.add("hidden");
   activeRelation = null;
 }
 
@@ -687,6 +697,220 @@ function refreshFamList() {
 }
 refreshFamList();
 
+// ---------- Partage, demandes et fusion ----------
+const sharePanel = document.getElementById("sharePanel");
+const requestPanel = document.getElementById("requestPanel");
+const demandePanel = document.getElementById("demandePanel");
+const mergePanel = document.getElementById("mergePanel");
+
+function downloadFile(name, obj) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function myAuthor() { return state.meId && byId(state.meId) ? displayName(byId(state.meId)) : "quelqu'un"; }
+
+// --- Partage sélectif de plusieurs personnes ---
+document.getElementById("btnShare").onclick = showSharePanel;
+function memberCheckList(cls) {
+  return state.members.map(m =>
+    `<label style="display:flex;gap:6px;align-items:center;margin:2px 0;font-size:13px;font-weight:400;color:#2c3e50">
+      <input type="checkbox" class="${cls}" value="${m.id}">
+      ${escHTML(displayName(m))}${m.birth ? " (" + m.birth + ")" : ""}
+    </label>`).join("") || "<i style='font-size:12px'>Aucune personne dans l'arbre</i>";
+}
+function showSharePanel() {
+  closePanels();
+  sharePanel.innerHTML = `
+    <h2>Partager des personnes</h2>
+    <p style="font-size:12px;color:#6b6355">Coche les personnes à envoyer. Le fichier contiendra aussi leurs liens de famille.</p>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" id="shareAll">Tout cocher</button>
+      <button class="btn" id="shareNone">Tout décocher</button>
+    </div>
+    <div style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:6px;margin-top:6px">
+      ${memberCheckList("shareChk")}
+    </div>
+    <div class="row"><button class="btn primary" id="shareGo">Générer le fichier de partage</button></div>`;
+  sharePanel.classList.remove("hidden");
+  sharePanel.querySelector(".shareChk") && sharePanel.querySelectorAll(".shareChk").forEach(c => c.onclick = () => {});
+  document.getElementById("shareAll").onclick = () => sharePanel.querySelectorAll(".shareChk").forEach(c => c.checked = true);
+  document.getElementById("shareNone").onclick = () => sharePanel.querySelectorAll(".shareChk").forEach(c => c.checked = false);
+  document.getElementById("shareGo").onclick = () => {
+    const ids = new Set([...sharePanel.querySelectorAll(".shareChk:checked")].map(c => +c.value));
+    if (!ids.size) { toast("Sélectionne au moins une personne"); return; }
+    const members = state.members.filter(m => ids.has(m.id)).map(m => JSON.parse(JSON.stringify(m)));
+    const relations = state.relations.filter(r => ids.has(r.a) && ids.has(r.b)).map(r => JSON.parse(JSON.stringify(r)));
+    downloadFile("partage-arbre.json", {
+      format: "racine-partage", version: 1, date: new Date().toISOString(),
+      auteur: myAuthor(), message: "", members, relations
+    });
+    sharePanel.classList.add("hidden");
+    toast("Partage créé : envoie le fichier à ta famille !");
+  };
+}
+
+// --- Demande d'information ---
+document.getElementById("btnRequest").onclick = showRequestPanel;
+function showRequestPanel() {
+  closePanels();
+  requestPanel.innerHTML = `
+    <h2>📨 Demander une information</h2>
+    <p style="font-size:12px;color:#6b6355">Décris ce que tu cherches. La personne qui reçoit la demande pourra te répondre directement depuis son application.</p>
+    <textarea id="reqMsg" style="width:100%;min-height:70px;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px;resize:vertical"
+      placeholder="ex. Je cherche le père de Julien Dupont : sa date de naissance et ses photos"></textarea>
+    <div class="row"><button class="btn primary" id="reqGo">Générer la demande</button></div>`;
+  requestPanel.classList.remove("hidden");
+  document.getElementById("reqGo").onclick = () => {
+    const msg = document.getElementById("reqMsg").value.trim();
+    if (!msg) { toast("Écris ta demande d'abord"); return; }
+    downloadFile("demande-arbre.json", {
+      format: "racine-demande", version: 1, date: new Date().toISOString(),
+      auteur: myAuthor(), message: msg
+    });
+    requestPanel.classList.add("hidden");
+    toast("Demande créée : envoie-la par message !");
+  };
+}
+
+// --- Réception d'une demande ---
+function showDemandePanel(data) {
+  closePanels();
+  demandePanel.innerHTML = `
+    <h2>📨 Demande de ${escHTML(data.auteur || "quelqu'un")}</h2>
+    <p style="font-size:14px;background:#f4f1ea;padding:8px;border-radius:8px">« ${escHTML(data.message || "")} »</p>
+    <p style="font-size:12px;color:#6b6355">Coche les personnes de ton arbre qui répondent à la demande, puis génère la réponse.</p>
+    <div style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:6px;margin-top:6px">
+      ${memberCheckList("demChk")}
+    </div>
+    <div class="row">
+      <button class="btn primary" id="demGo">Répondre (générer le fichier)</button>
+      <button class="btn" id="demClose">Fermer</button>
+    </div>`;
+  demandePanel.classList.remove("hidden");
+  document.getElementById("demClose").onclick = () => demandePanel.classList.add("hidden");
+  document.getElementById("demGo").onclick = () => {
+    const ids = new Set([...demandePanel.querySelectorAll(".demChk:checked")].map(c => +c.value));
+    if (!ids.size) { toast("Sélectionne au moins une personne"); return; }
+    const members = state.members.filter(m => ids.has(m.id)).map(m => JSON.parse(JSON.stringify(m)));
+    const relations = state.relations.filter(r => ids.has(r.a) && ids.has(r.b)).map(r => JSON.parse(JSON.stringify(r)));
+    downloadFile("reponse-arbre.json", {
+      format: "racine-partage", version: 1, date: new Date().toISOString(),
+      auteur: myAuthor(), message: "Réponse à ta demande : « " + (data.message || "") + " »",
+      members, relations
+    });
+    demandePanel.classList.add("hidden");
+    toast("Réponse créée : renvoie le fichier à " + (data.auteur || "l'expéditeur") + " !");
+  };
+}
+
+// --- Fusion avec choix pour chaque information et chaque photo ---
+const FIELDS = [
+  ["name", "Nom"], ["maiden", "Nom de jeune fille"], ["birth", "Naissance"],
+  ["birthPlace", "Lieu de naissance"], ["job", "Métier"], ["marriage", "Mariage"],
+  ["death", "Décès"], ["deathPlace", "Lieu de décès"], ["sex", "Sexe"], ["notes", "Notes"]
+];
+function normalizeName(s) {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+function diffMember(a, b) {
+  const diffs = [];
+  for (const [k, label] of FIELDS) {
+    if ((a[k] || "") !== (b[k] || "")) diffs.push({ field: k, label, mine: a[k] || "", theirs: b[k] || "" });
+  }
+  for (const k of ["photoYoung", "photoOld"]) {
+    if ((a[k] || "") !== (b[k] || "")) diffs.push({ field: k, label: k === "photoYoung" ? "Photo jeune" : "Photo âgée", mine: a[k] || "", theirs: b[k] || "" });
+  }
+  return diffs;
+}
+function startMerge(data) {
+  const pending = { data, idMap: new Map(), conflicts: [] };
+  for (const im of (data.members || [])) {
+    const ln = normalizeName(im.name);
+    const local = ln ? state.members.find(m => normalizeName(m.name) === ln) : null;
+    if (local) {
+      pending.idMap.set(im.id, local.id);
+      const d = diffMember(local, im);
+      if (d.length) pending.conflicts.push({ local, im, diffs: d });
+    } else {
+      const nid = nextId();
+      const nm = JSON.parse(JSON.stringify(im));
+      nm.id = nid;
+      nm.x = im.x != null ? im.x : 0;
+      nm.y = im.y != null ? im.y : 0;
+      state.members.push(nm);
+      pending.idMap.set(im.id, nid);
+    }
+  }
+  if (pending.conflicts.length) showMergePanel(pending);
+  else finishMerge(pending);
+}
+function showMergePanel(pending) {
+  closePanels();
+  let html = `<h2>Fusion du partage</h2>
+    <p style="font-size:12px;color:#6b6355">${escHTML(pending.data.message || "")}</p>`;
+  pending.conflicts.forEach((c, ci) => {
+    html += `<div style="border:1px solid #eee;border-radius:8px;padding:8px;margin:6px 0">
+      <strong>${escHTML(displayName(c.local))}</strong>
+      <p style="font-size:11px;color:#8a8272">Cette personne existe déjà chez toi. Choisis pour chaque information :</p>`;
+    c.diffs.forEach((d, di) => {
+      const radio = (val, txt, def) => `
+        <label style="display:flex;gap:4px;align-items:center;font-size:12px;font-weight:400;margin:1px 0">
+          <input type="radio" name="d${ci}-${di}" value="${val}" ${def ? "checked" : ""}> ${txt}
+        </label>`;
+      if (d.field.startsWith("photo")) {
+        html += `<div style="margin:4px 0"><span style="font-size:11px;color:#6b6355">${d.label}</span>
+          <div style="display:flex;gap:8px;margin-top:2px">
+            <div style="width:48px">${d.mine ? `<img src="${d.mine}" style="width:48px;height:48px;object-fit:cover;border-radius:8px">` : "<div style='width:48px;height:48px;background:#eee;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:9px'>aucune</div>"}
+              ${radio("mine", "Garder la mienne", !!d.mine)}</div>
+            <div style="width:48px">${d.theirs ? `<img src="${d.theirs}" style="width:48px;height:48px;object-fit:cover;border-radius:8px">` : "<div style='width:48px;height:48px;background:#eee;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:9px'>aucune</div>"}
+              ${radio("theirs", "La nouvelle", !d.mine)}</div>
+          </div></div>`;
+      } else {
+        html += `<div style="margin:4px 0"><span style="font-size:11px;color:#6b6355">${d.label}</span>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            ${radio("mine", "Mien : " + (d.mine || "vide"), true)}
+            ${radio("theirs", "Nouveau : " + (d.theirs || "vide"), false)}
+          </div></div>`;
+      }
+    });
+    html += `</div>`;
+  });
+  html += `<div class="row">
+      <button class="btn" id="mergeAllMine">Tout garder mes infos</button>
+      <button class="btn" id="mergeAllTheirs">Tout prendre les nouvelles</button>
+    </div>
+    <div class="row"><button class="btn primary" id="mergeGo">Valider la fusion</button></div>`;
+  mergePanel.innerHTML = html;
+  mergePanel.classList.remove("hidden");
+  const radios = () => mergePanel.querySelectorAll("input[type=radio]");
+  document.getElementById("mergeAllMine").onclick = () => radios().forEach(r => { if (r.value === "mine") r.checked = true; });
+  document.getElementById("mergeAllTheirs").onclick = () => radios().forEach(r => { if (r.value === "theirs") r.checked = true; });
+  document.getElementById("mergeGo").onclick = () => {
+    pending.conflicts.forEach((c, ci) => {
+      c.diffs.forEach((d, di) => {
+        const sel = mergePanel.querySelector(`input[name="d${ci}-${di}"]:checked`);
+        if (sel && sel.value === "theirs") c.local[d.field] = d.theirs;
+      });
+    });
+    finishMerge(pending);
+  };
+}
+function finishMerge(pending) {
+  for (const r of (pending.data.relations || [])) {
+    const A = pending.idMap.get(r.a), B = pending.idMap.get(r.b);
+    if (A == null || B == null) continue;
+    const dup = state.relations.find(x => x.type === r.type &&
+      ((x.a === A && x.b === B) || (x.a === B && x.b === A)));
+    if (!dup) state.relations.push({ id: nextId(), type: r.type, a: A, b: B, marriage: r.marriage || "" });
+  }
+  save(); refreshFamList(); fitView(); closePanels(); draw();
+  toast("Fusion terminée ✓");
+}
+
 // ---------- Export / Import ----------
 document.getElementById("btnExport").onclick = () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -705,11 +929,21 @@ document.getElementById("importFile").onchange = e => {
   rd.onload = () => {
     try {
       const data = JSON.parse(rd.result);
-      if (!Array.isArray(data.members)) throw 0;
-      state = data;
-      if (!state.nextId) state.nextId = Math.max(0, ...state.members.map(m => m.id)) + 1;
-      save(); refreshFamList(); fitView(); closePanels(); draw();
-      toast("Arbre importé !");
+      if (data.format === "racine-demande") {
+        showDemandePanel(data);
+      } else if (data.format === "racine-partage") {
+        startMerge(data);
+      } else if (Array.isArray(data.members)) {
+        // Fichier complet (bouton Exporter) : fusionner ou remplacer ?
+        if (confirm("Fusionner avec ton arbre actuel ?\nOK = fusionner (choix pour chaque différence)\nAnnuler = remplacer tout")) {
+          startMerge({ format: "racine-partage", members: data.members, relations: data.relations || [], message: "" });
+        } else {
+          state = data;
+          if (!state.nextId) state.nextId = Math.max(0, ...state.members.map(m => m.id)) + 1;
+          save(); refreshFamList(); fitView(); closePanels(); draw();
+          toast("Arbre remplacé !");
+        }
+      } else throw 0;
     } catch { toast("Fichier invalide"); }
   };
   rd.readAsText(f);

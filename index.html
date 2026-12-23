@@ -19,6 +19,8 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   .panel { position: fixed; z-index: 30; background: #fff; border: 1px solid #c9c2b2; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18);
     padding: 14px; width: min(320px, calc(100vw - 24px)); max-height: 82vh; overflow-y: auto; }
+  /* Fiche d'une personne : grande, centrée, avec un passage à gauche pour fermer */
+  #memberPanel { width: min(94vw, 560px); left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 86vh; padding: 18px; }
   .panel h2 { font-size: 15px; margin-bottom: 10px; }
   .panel label { display: block; font-size: 12px; margin: 8px 0 3px; color: #6b6355; }
   .panel input[type=text], .panel input[type=date] { width: 100%; border: 1px solid #ccc; border-radius: 8px; padding: 7px 8px; font-size: 14px; }
@@ -1292,7 +1294,7 @@ function fitView() {
   const me = state.meId && byId(state.meId);
   if (me) {
     cam.x = me.x; cam.y = me.y;
-    cam.s = 0.55; // assez dézoomé pour voir parents, enfants, frères et conjoint
+    cam.s = 0.95; // zoom resserré sur "moi", parents/enfants/frères restent visibles
     return;
   }
   const vis = state.members;
@@ -1305,7 +1307,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.1.1";
+const APP_VERSION = "1.1.2";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

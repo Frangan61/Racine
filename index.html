@@ -154,14 +154,25 @@ function save() {
 function load() {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) { state = JSON.parse(raw); return; }
+    if (raw) { state = JSON.parse(raw); migratePhotos(state); return; }
   } catch(e) {}
   // Premier lancement : un seul cercle "?"
-  state.members.push({ id: 1, name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoYoung: null, photoOld: null, x: 0, y: 0 });
+  state.members.push({ id: 1, name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
   state.nextId = 2;
 }
 
 // ---------- Utilitaires ----------
+// Migration : anciennes photos "jeune/âgée" -> "3-5 ans / ~30 ans / 60+"
+function migratePhotos(st) {
+  for (const m of st.members) {
+    if (m.photoYoung && !m.photoAdult) m.photoAdult = m.photoYoung;
+    if (m.photoYoung && !m.photoKid) m.photoKid = "";
+    if (m.photoKid === undefined) m.photoKid = null;
+    if (m.photoAdult === undefined) m.photoAdult = null;
+    if (m.photoOld === undefined) m.photoOld = null;
+    delete m.photoYoung;
+  }
+}
 function byId(id) { return state.members.find(m => m.id === id); }
 function lastName(m) {
   const p = (m.name || "").trim().split(/\s+/);
@@ -274,7 +285,7 @@ function draw() {
     ctx.strokeStyle = selected ? "#3a6ea5" : (m.death ? "#555" : "#8b7d5f");
     ctx.stroke();
 
-    const im = getImg(m.photoYoung || m.photoOld);
+    const im = getImg(m.photoAdult || m.photoKid || m.photoOld);
     if (im) {
       ctx.save(); ctx.clip();
       const iw = im.naturalWidth, ih = im.naturalHeight, s = Math.max(2*r/iw, 2*r/ih);
@@ -490,17 +501,70 @@ function addRelative(m, type) {
   const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
   const dist = 160;
   const nm = { id: nextId(), name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "",
-    photoYoung: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
+    photoKid: null, photoAdult: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
   state.members.push(nm);
-  addRelation(type, m, nm);
+  if (type === "child") addRelation("child", nm, m); // le nouveau cercle est l'enfant de m
+  else addRelation(type, m, nm);
   selectedId = nm.id;
   save(); draw();
   toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : "Conjoint ajouté");
+}
+
+// --- Déduction automatique des liens familiaux ---
+function parentIdsOf(id) {
+  return state.relations.filter(r => r.type === "parent" && r.b === id).map(r => r.a);
+}
+function spouseIdOf(id) {
+  const r = state.relations.find(r => r.type === "spouse" && (r.a === id || r.b === id));
+  return r ? (r.a === id ? r.b : r.a) : null;
+}
+function hasRelation(type, x, y) {
+  return state.relations.some(r => r.type === type &&
+    ((r.a === x && r.b === y) || (r.a === y && r.b === x)));
+}
+function addParentEdge(parentId, childId) {
+  if (parentId === childId) return;
+  if (!byId(parentId) || !byId(childId)) return;
+  if (hasRelation("parent", parentId, childId)) return;
+  state.relations.push({ id: nextId(), type: "parent", a: parentId, b: childId });
+}
+function addSpouseEdge(x, y) {
+  if (x === y || !byId(x) || !byId(y)) return;
+  if (hasRelation("spouse", x, y)) return;
+  state.relations.push({ id: nextId(), type: "spouse", a: x, b: y });
+}
+function inferRelations(type, A, B) {
+  // A est le/la {type} de B (sémantique de addRelation) : en déduire les liens évidents
+  if (type === "child") {
+    // A est l'enfant de B : le conjoint de B est aussi parent de A
+    const S = spouseIdOf(B.id);
+    if (S !== null && S !== A.id) addParentEdge(S, A.id);
+  } else if (type === "parent") {
+    // A est parent de B : si B avait déjà un unique autre parent P, A devient conjoint de P
+    const ps = parentIdsOf(B.id).filter(p => p !== A.id);
+    if (ps.length === 1) addSpouseEdge(ps[0], A.id);
+    // les frères et sœurs de B ont aussi A comme parent
+    for (const s of siblingIdsOf(B.id)) addParentEdge(A.id, s);
+  } else if (type === "sibling") {
+    // frères et sœurs : mêmes parents des deux côtés
+    for (const p of parentIdsOf(A.id)) addParentEdge(p, B.id);
+    for (const p of parentIdsOf(B.id)) addParentEdge(p, A.id);
+  }
+}
+function siblingIdsOf(id) {
+  const res = new Set();
+  const parents = parentIdsOf(id);
+  for (const r of state.relations) {
+    if (r.type !== "parent" || !parents.includes(r.a) || r.b === id) continue;
+    res.add(r.b);
+  }
+  return [...res];
 }
 function addRelation(type, A, B) {
   if (type === "parent") state.relations.push({ id: nextId(), type: "parent", a: A.id, b: B.id });
   else if (type === "child") state.relations.push({ id: nextId(), type: "parent", a: B.id, b: A.id });
   else state.relations.push({ id: nextId(), type, a: A.id, b: B.id });
+  inferRelations(type, A, B);
 }
 
 // ---------- Panneau membre ----------
@@ -531,14 +595,19 @@ function showMemberPanel(m) {
     <label>Notes libres (anecdotes, histoire de vie…)</label>
     <textarea id="fNotes" style="width:100%;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px;min-height:70px;resize:vertical">${escHTML(m.notes || "")}</textarea>
     <div class="photos">
-      <div class="ph" id="phYoung">
-        <img id="imgYoung" src="${m.photoYoung || ""}" alt="">
-        <span>Photo jeune</span>
-        <input type="file" accept="image/*" id="fileYoung">
+      <div class="ph" id="phKid">
+        <img id="imgKid" src="${m.photoKid || ""}" alt="">
+        <span>3-5 ans</span>
+        <input type="file" accept="image/*" id="fileKid">
+      </div>
+      <div class="ph" id="phAdult">
+        <img id="imgAdult" src="${m.photoAdult || ""}" alt="">
+        <span>~30 ans</span>
+        <input type="file" accept="image/*" id="fileAdult">
       </div>
       <div class="ph" id="phOld">
         <img id="imgOld" src="${m.photoOld || ""}" alt="">
-        <span>Photo âgée</span>
+        <span>60 ans et +</span>
         <input type="file" accept="image/*" id="fileOld">
       </div>
     </div>
@@ -549,9 +618,11 @@ function showMemberPanel(m) {
     </div>`;
   memberPanel.classList.remove("hidden");
 
-  document.getElementById("phYoung").onclick = () => document.getElementById("fileYoung").click();
+  document.getElementById("phKid").onclick = () => document.getElementById("fileKid").click();
+  document.getElementById("phAdult").onclick = () => document.getElementById("fileAdult").click();
   document.getElementById("phOld").onclick = () => document.getElementById("fileOld").click();
-  document.getElementById("fileYoung").onchange = e => readPhoto(e, m, "photoYoung");
+  document.getElementById("fileKid").onchange = e => readPhoto(e, m, "photoKid");
+  document.getElementById("fileAdult").onchange = e => readPhoto(e, m, "photoAdult");
   document.getElementById("fileOld").onchange = e => readPhoto(e, m, "photoOld");
   // Lit le formulaire et l'applique à la personne SANS fermer le panneau
   function readForm() {
@@ -634,11 +705,11 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); draw();
   };
   document.getElementById("relAddChild").onclick = () => {
-    const nm = { id: nextId(), name: "", maiden: "", birth: "", marriage: "", death: "", photoYoung: null, photoOld: null,
+    const nm = { id: nextId(), name: "", maiden: "", birth: "", marriage: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
       x: (A.x + B.x)/2, y: Math.max(A.y, B.y) + 160 };
     state.members.push(nm);
-    state.relations.push({ id: nextId(), type: "parent", a: A.id, b: nm.id });
-    state.relations.push({ id: nextId(), type: "parent", a: B.id, b: nm.id });
+    addParentEdge(A.id, nm.id);
+    addParentEdge(B.id, nm.id);
     activeRelation = null; save(); closePanels(); selectedId = nm.id; showMemberPanel(nm); draw();
   };
   const relDate = document.getElementById("relDate");
@@ -821,8 +892,9 @@ function diffMember(a, b) {
   for (const [k, label] of FIELDS) {
     if ((a[k] || "") !== (b[k] || "")) diffs.push({ field: k, label, mine: a[k] || "", theirs: b[k] || "" });
   }
-  for (const k of ["photoYoung", "photoOld"]) {
-    if ((a[k] || "") !== (b[k] || "")) diffs.push({ field: k, label: k === "photoYoung" ? "Photo jeune" : "Photo âgée", mine: a[k] || "", theirs: b[k] || "" });
+  const PHOTOS = [["photoKid", "Photo 3-5 ans"], ["photoAdult", "Photo ~30 ans"], ["photoOld", "Photo 60 ans et +"]];
+  for (const [k, label] of PHOTOS) {
+    if ((a[k] || "") !== (b[k] || "")) diffs.push({ field: k, label, mine: a[k] || "", theirs: b[k] || "" });
   }
   return diffs;
 }

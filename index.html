@@ -46,6 +46,7 @@
   <datalist id="famList"></datalist>
   <button class="btn" id="btnExport">Exporter</button>
   <button class="btn" id="btnImport">Importer</button>
+  <button class="btn" id="btnSync">☁ GitHub</button>
   <button class="btn primary" id="btnInstall" style="display:none">📱 Installer l'app</button>
   <input type="file" id="importFile" accept=".json" style="display:none">
 </div>
@@ -56,6 +57,7 @@
 <div id="memberPanel" class="panel hidden"></div>
 <div id="linkPanel" class="panel hidden"></div>
 <div id="typeChooser" class="panel hidden"></div>
+<div id="syncPanel" class="panel hidden"></div>
 <div id="toast"></div>
 
 <script>
@@ -133,7 +135,16 @@ addEventListener("resize", resize);
 
 // ---------- Persistance ----------
 const LS_KEY = "arbre-genealo-v1";
-function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {} }
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {}
+  // Si la sync GitHub auto est activée, programmer une sauvegarde distante
+  try {
+    if (ghConfig && ghConfig.token && ghConfig.auto) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => ghSyncSave(true), 8000);
+    }
+  } catch(e) {}
+}
 function load() {
   try {
     const raw = localStorage.getItem(LS_KEY);
@@ -654,6 +665,7 @@ function closePanels() {
   memberPanel.classList.add("hidden");
   linkPanel.classList.add("hidden");
   typeChooser.classList.add("hidden");
+  syncPanel.classList.add("hidden");
   activeRelation = null;
 }
 
@@ -703,6 +715,94 @@ document.getElementById("importFile").onchange = e => {
   rd.readAsText(f);
   e.target.value = "";
 };
+
+// ---------- Synchronisation GitHub ----------
+const GH_KEY = "arbre-gh-config";
+let ghConfig = null;
+try { ghConfig = JSON.parse(localStorage.getItem(GH_KEY) || "null"); } catch(e) { ghConfig = null; }
+let syncTimer = null;
+
+function ghHeaders() {
+  return { "Authorization": "Bearer " + ghConfig.token, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
+}
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob((b64 || "").replace(/\s/g, ""));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function ghUrl() { return `https://api.github.com/repos/${ghConfig.repo}/contents/data/arbre.json`; }
+
+async function ghSyncSave(silent) {
+  if (!ghConfig || !ghConfig.token) { if (!silent) { showSyncPanel(); toast("Configure la synchronisation d'abord"); } return; }
+  if (!navigator.onLine) { if (!silent) toast("Hors ligne : réessaie plus tard"); return; }
+  try {
+    let sha = null;
+    const res = await fetch(ghUrl() + "?ref=main", { headers: ghHeaders() });
+    if (res.ok) sha = (await res.json()).sha;
+    const body = { message: "Mise à jour de l'arbre", branch: "main", content: b64encode(JSON.stringify(state)) };
+    if (sha) body.sha = sha;
+    const put = await fetch(ghUrl(), { method: "PUT", headers: ghHeaders(), body: JSON.stringify(body) });
+    if (!put.ok) throw new Error("HTTP " + put.status);
+    toast("Arbre sauvegardé sur GitHub ✓");
+  } catch (e) {
+    if (!silent) toast("Erreur de sync : " + e.message);
+  }
+}
+async function ghSyncLoad() {
+  if (!ghConfig || !ghConfig.token) { showSyncPanel(); toast("Configure la synchronisation d'abord"); return; }
+  if (!navigator.onLine) { toast("Hors ligne : réessaie plus tard"); return; }
+  try {
+    const res = await fetch(ghUrl() + "?ref=main", { headers: ghHeaders() });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = JSON.parse(b64decode((await res.json()).content));
+    if (!Array.isArray(data.members)) throw new Error("fichier invalide");
+    if (!confirm("Remplacer ton arbre local par la version GitHub ?")) return;
+    state = data;
+    if (!state.nextId) state.nextId = Math.max(0, ...state.members.map(m => m.id)) + 1;
+    save(); refreshFamList(); fitView(); closePanels(); draw();
+    toast("Arbre restauré depuis GitHub ✓");
+  } catch (e) {
+    toast("Erreur : " + e.message);
+  }
+}
+
+const syncPanel = document.getElementById("syncPanel");
+function showSyncPanel() {
+  closePanels();
+  if (!ghConfig) ghConfig = { token: "", repo: "Frangan61/Racine", auto: false };
+  syncPanel.innerHTML = `
+    <h2>☁ Synchronisation GitHub</h2>
+    <p style="font-size:12px;color:#6b6355;margin-bottom:6px">Sauvegarde ton arbre dans un dépôt GitHub pour le partager avec ta famille. Chacun restaure puis complète le même arbre.</p>
+    <label>Dépôt GitHub (propriétaire/nom)</label>
+    <input type="text" id="ghRepo" value="${escAttr(ghConfig.repo || "Frangan61/Racine")}" placeholder="Frangan61/Racine">
+    <label>Token d'accès personnel GitHub (Contents : Read and write)</label>
+    <input type="password" id="ghToken" value="${escAttr(ghConfig.token || "")}" placeholder="github_pat_...">
+    <label style="display:flex;align-items:center;gap:6px;margin-top:10px">
+      <input type="checkbox" id="ghAuto" ${ghConfig.auto ? "checked" : ""}> Sauvegarde automatique (8 s après chaque modification)
+    </label>
+    <div class="row">
+      <button class="btn primary" id="ghSave">Sauvegarder</button>
+      <button class="btn" id="ghLoad">Restaurer</button>
+      <button class="btn" id="ghClose">Fermer</button>
+    </div>`;
+  syncPanel.classList.remove("hidden");
+  document.getElementById("ghSave").onclick = () => { readGhConfig(); ghSyncSave(false); };
+  document.getElementById("ghLoad").onclick = () => { readGhConfig(); ghSyncLoad(); };
+  document.getElementById("ghClose").onclick = () => syncPanel.classList.add("hidden");
+}
+function readGhConfig() {
+  ghConfig.repo = document.getElementById("ghRepo").value.trim();
+  ghConfig.token = document.getElementById("ghToken").value.trim();
+  ghConfig.auto = document.getElementById("ghAuto").checked;
+  try { localStorage.setItem(GH_KEY, JSON.stringify(ghConfig)); } catch(e) {}
+}
+document.getElementById("btnSync").onclick = showSyncPanel;
 
 // ---------- Installation PWA ----------
 let installPrompt = null;

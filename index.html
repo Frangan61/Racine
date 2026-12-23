@@ -1294,7 +1294,7 @@ function fitView() {
   const me = state.meId && byId(state.meId);
   if (me) {
     cam.x = me.x; cam.y = me.y;
-    cam.s = 0.95; // zoom resserré sur "moi", parents/enfants/frères restent visibles
+    cam.s = 1.4; // bien proche de "moi" ; les proches se voient en déplaçant un peu
     return;
   }
   const vis = state.members;
@@ -1307,7 +1307,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.1.2";
+const APP_VERSION = "1.1.3";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

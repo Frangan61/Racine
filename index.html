@@ -41,9 +41,7 @@
 <div id="topbar">
   <h1>🌳 Mon Arbre</h1>
   <button class="btn primary" id="btnZoomFit">Recentrer</button>
-  <label class="switch"><input type="checkbox" id="bloodOnly"> Sang uniquement</label>
-  <input type="text" id="famFilter" placeholder="Famille : ex. Dupont" list="famList">
-  <datalist id="famList"></datalist>
+  <button class="btn" id="btnFilter">▽ Filtre</button>
   <button class="btn" id="btnSend">📤 Envoyer</button>
   <button class="btn" id="btnReceive">📥 Recevoir</button>
   <button class="btn primary" id="btnInstall" style="display:none">📱 Installer l'app</button>
@@ -63,6 +61,17 @@
 <div id="mergePanel" class="panel hidden"></div>
 <div id="sendPanel" class="panel hidden"></div>
 <div id="receivePanel" class="panel hidden"></div>
+<div id="filterPanel" class="panel hidden">
+  <h2>▽ Filtres d'affichage</h2>
+  <label class="switch" style="width:100%;margin-bottom:8px"><input type="checkbox" id="bloodOnly"> Sang uniquement (masquer conjoints et alliés)</label>
+  <label style="font-size:12px;display:block;color:#6b6355">Nom de famille (nom de jeune fille inclus) :</label>
+  <input type="text" id="famFilter" placeholder="ex. Dupont" list="famList" style="width:100%;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px">
+  <datalist id="famList"></datalist>
+  <div class="row">
+    <button class="btn" id="filterClear">Tout afficher</button>
+    <button class="btn" id="filterClose">Fermer</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -755,6 +764,7 @@ function closePanels() {
   linkPanel.classList.add("hidden");
   typeChooser.classList.add("hidden");
   syncPanel.classList.add("hidden");
+  filterPanel.classList.add("hidden");
   sendPanel.classList.add("hidden");
   receivePanel.classList.add("hidden");
   sharePanel.classList.add("hidden");
@@ -774,8 +784,24 @@ function toast(msg) {
 }
 
 // ---------- Filtres ----------
-bloodOnly.onchange = () => { draw(); toast(bloodOnly.checked ? "Conjoints et alliés masqués" : "Tout le monde affiché"); };
-famFilter.oninput = () => { draw(); };
+const filterPanel = document.getElementById("filterPanel");
+document.getElementById("btnFilter").onclick = () => {
+  filterPanel.classList.toggle("hidden");
+};
+function updateFilterBadge() {
+  const b = document.getElementById("btnFilter");
+  const on = bloodOnly.checked || !!famFilter.value.trim();
+  b.style.background = on ? "#3a6ea5" : "#fff";
+  b.style.color = on ? "#fff" : "";
+  b.textContent = "▽ Filtre" + (on ? " ●" : "");
+}
+bloodOnly.onchange = () => { draw(); updateFilterBadge(); toast(bloodOnly.checked ? "Conjoints et alliés masqués" : "Tout le monde affiché"); };
+famFilter.oninput = () => { draw(); updateFilterBadge(); };
+document.getElementById("filterClear").onclick = () => {
+  bloodOnly.checked = false; famFilter.value = "";
+  draw(); updateFilterBadge(); toast("Tous les filtres retirés");
+};
+document.getElementById("filterClose").onclick = () => filterPanel.classList.add("hidden");
 function refreshFamList() {
   const names = [...new Set(state.members.map(familyName).filter(Boolean))];
   document.getElementById("famList").innerHTML = names.map(n => `<option value="${escAttr(n)}">`).join("");
@@ -1204,6 +1230,7 @@ document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 load();
 resize();
 fitView();
+updateFilterBadge();
 draw();
 </script>
 </body>

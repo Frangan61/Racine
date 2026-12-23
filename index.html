@@ -64,6 +64,7 @@
 <div id="filterPanel" class="panel hidden">
   <h2>▽ Filtres d'affichage</h2>
   <label class="switch" style="width:100%;margin-bottom:8px"><input type="checkbox" id="bloodOnly"> Sang uniquement (masquer conjoints et alliés)</label>
+  <label class="switch" style="width:100%;margin-bottom:8px"><input type="checkbox" id="showLinks" checked> Afficher les liens de famille</label>
   <label style="font-size:12px;display:block;color:#6b6355">Nom de famille (nom de jeune fille inclus) :</label>
   <input type="text" id="famFilter" placeholder="ex. Dupont" list="famList" style="width:100%;border:1px solid #ccc;border-radius:8px;padding:7px 8px;font-size:14px">
   <datalist id="famList"></datalist>
@@ -136,6 +137,7 @@ const PLUS = 26;            // distance des "+" depuis le bord du cercle
 // Filtres (déclarés tôt car utilisés dès le premier dessin)
 const bloodOnly = document.getElementById("bloodOnly");
 const famFilter = document.getElementById("famFilter");
+const showLinks = document.getElementById("showLinks");
 
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
@@ -247,10 +249,10 @@ function draw() {
   ctx.fillRect(0, 0, W, H);
 
   const vis = visibleMembers();
-  const rels = visibleRelations(vis);
+  const rels = showLinks.checked ? visibleRelations(vis) : [];
   plusHit = [];
 
-  // Liens
+  // Liens (masqués si le filtre l'indique)
   for (const r of rels) {
     const A = byId(r.a), B = byId(r.b);
     if (!A || !B) continue;
@@ -453,9 +455,6 @@ function endPointer(e) {
   if (mode === "member-press" && !moved) {
     const w = toWorldP(e); const m = memberAt(w);
     if (m) { selectedId = m.id; showMemberPanel(m); }
-  } else if (mode === "pan" && !moved) {
-    // simple tap sur le fond : désélectionner (mais pas pendant un déplacement)
-    selectedId = null;
   } else if (mode === "link-drag" && linkDrag) {
     const w = toWorldP(e); const target = memberAt(w);
     if (target && target.id !== linkDrag.fromM.id) {
@@ -479,6 +478,7 @@ function memberAt(w) {
   return best;
 }
 function relationAt(w) {
+  if (!showLinks.checked) return null;
   let best = null, bd = 14;
   for (const r of visibleRelations(visibleMembers())) {
     const A = byId(r.a), B = byId(r.b);
@@ -798,7 +798,7 @@ function updateFilterBadge() {
 bloodOnly.onchange = () => { draw(); updateFilterBadge(); toast(bloodOnly.checked ? "Conjoints et alliés masqués" : "Tout le monde affiché"); };
 famFilter.oninput = () => { draw(); updateFilterBadge(); };
 document.getElementById("filterClear").onclick = () => {
-  bloodOnly.checked = false; famFilter.value = "";
+  bloodOnly.checked = false; famFilter.value = ""; showLinks.checked = true;
   draw(); updateFilterBadge(); toast("Tous les filtres retirés");
 };
 document.getElementById("filterClose").onclick = () => filterPanel.classList.add("hidden");

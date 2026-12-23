@@ -31,6 +31,10 @@
   .panel .photos .ph { cursor: pointer; }
   .hidden { display: none !important; }
   #linkPanel { width: min(280px, calc(100vw - 24px)); }
+  #lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.85); display: flex;
+    align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 20px; }
+  #lightbox img { max-width: 92vw; max-height: 78vh; object-fit: contain; border-radius: 12px; }
+  #lightbox span { color: #fff; font-size: 13px; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #2c3e50; color: #fff; font-size: 13px;
     padding: 8px 14px; border-radius: 20px; z-index: 50; opacity: 0; transition: opacity .3s; pointer-events: none; }
   #hint { position: fixed; bottom: 10px; left: 10px; z-index: 10; font-size: 11px; color: #8a8272; background: #ffffffcc; padding: 4px 8px; border-radius: 6px; }
@@ -74,6 +78,7 @@
   </div>
 </div>
 <div id="toast"></div>
+<div id="lightbox" class="hidden" style="display:none"></div>
 
 <script>
 "use strict";
@@ -588,6 +593,14 @@ function relationRows(m) {
 }
 function fmtDate(d) { return d || ""; }
 
+// Agrandissement d'une photo en plein écran
+const lightbox = document.getElementById("lightbox");
+function showPhotoFullscreen(src, label) {
+  lightbox.innerHTML = `<img src="${src}"><span>${escHTML(label || "")} · touche pour fermer</span>`;
+  lightbox.style.display = "flex";
+}
+lightbox.onclick = () => { lightbox.style.display = "none"; };
+
 // Fiche de consultation (jolie, lecture seule)
 function showMemberCard(m) {
   closePanels();
@@ -607,7 +620,7 @@ function showMemberCard(m) {
   memberPanel.innerHTML = `
     <div style="text-align:center;margin-bottom:6px">
       ${mainPhoto
-        ? `<img src="${mainPhoto}" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid ${state.meId === m.id ? "#e2a50d" : "#8b7d5f"}">`
+        ? `<img id="cardMainPhoto" src="${mainPhoto}" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid ${state.meId === m.id ? "#e2a50d" : "#8b7d5f"}">`
         : `<div style="width:110px;height:110px;border-radius:50%;background:#e8e2d4;border:3px solid #8b7d5f;display:inline-flex;align-items:center;justify-content:center;font-size:44px;color:#9a917e">?</div>`}
       <h2 style="margin-top:8px">${escHTML(displayName(m))}${m.sex === "F" ? " ♀" : m.sex === "M" ? " ♂" : ""}</h2>
       ${m.maiden && m.maiden !== lastName(m) ? `<p style="font-size:13px;color:#3d8b5f;font-style:italic">née ${escHTML(m.maiden)}</p>` : ""}
@@ -616,7 +629,7 @@ function showMemberCard(m) {
     ${photos.length > 1 ? `
     <div style="display:flex;gap:6px;margin:6px 0">
       ${photos.map(([label, src]) => `<div style="flex:1;text-align:center;font-size:10px;color:#6b6355">
-        <img src="${src}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid #ddd">
+        <img src="${src}" data-lb="${label}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid #ddd;cursor:pointer">
         ${label}</div>`).join("")}
     </div>` : ""}
     ${rowsData.map(([k, v]) => `
@@ -632,6 +645,11 @@ function showMemberCard(m) {
       <button class="btn" id="fCloseCard">Fermer</button>
     </div>`;
   memberPanel.classList.remove("hidden");
+  const mainEl = document.getElementById("cardMainPhoto");
+  if (mainEl) mainEl.onclick = () => showPhotoFullscreen(mainPhoto, displayName(m));
+  memberPanel.querySelectorAll("[data-lb]").forEach(img => {
+    img.onclick = () => showPhotoFullscreen(img.getAttribute("src"), img.dataset.lb);
+  });
   document.getElementById("fEdit").onclick = () => showMemberPanel(m);
   document.getElementById("fCloseCard").onclick = () => memberPanel.classList.add("hidden");
 }

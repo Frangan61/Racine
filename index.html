@@ -174,14 +174,32 @@ function load() {
     if (raw) { state = JSON.parse(raw); migratePhotos(state); return; }
   } catch(e) {}
   // Premier lancement : un seul cercle "?"
-  state.members.push({ id: 1, name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
+  state.members.push({ id: 1, name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
   state.nextId = 2;
 }
 
 // ---------- Utilitaires ----------
 // Migration : anciennes photos "jeune/âgée" -> "3-5 ans / ~30 ans / 60+"
+// Découpe l'ancien champ "name" unique en prénoms + nom de famille séparés
+function splitNameFields(m) {
+  if (m.given1 === undefined) {
+    const words = (m.name || "").trim().split(/\s+/).filter(Boolean);
+    if (m.lastname === undefined) m.lastname = words.length > 1 ? words.pop() : "";
+    m.given1 = words[0] || "";
+    m.given2 = words[1] || "";
+    m.given3 = words.slice(2).join(" ");
+  }
+  if (m.lastname === undefined) m.lastname = "";
+  if (m.given1 === undefined) m.given1 = "";
+  if (m.given2 === undefined) m.given2 = "";
+  if (m.given3 === undefined) m.given3 = "";
+  if (!m.name) syncName(m);
+}
 function migratePhotos(st) {
   for (const m of st.members) {
+    splitNameFields(m);
+    if (m.given2 === undefined) m.given2 = "";
+    if (m.given3 === undefined) m.given3 = "";
     if (m.photoYoung && !m.photoAdult) m.photoAdult = m.photoYoung;
     if (m.photoYoung && !m.photoKid) m.photoKid = "";
     if (m.photoKid === undefined) m.photoKid = null;
@@ -192,12 +210,22 @@ function migratePhotos(st) {
 }
 function byId(id) { return state.members.find(m => m.id === id); }
 function lastName(m) {
+  if (m.lastname !== undefined) return m.lastname || "";
   const p = (m.name || "").trim().split(/\s+/);
   return p.length > 1 ? p[p.length - 1] : "";
 }
 // Nom de famille "de sang" : le nom de jeune fille s'il est renseigné, sinon le nom actuel
 function familyName(m) { return (m.maiden || "").trim() || lastName(m); }
-function displayName(m) { return m.name ? m.name : "?"; }
+function displayName(m) {
+  if (m.lastname === undefined) return m.name ? m.name : "?";
+  const full = [m.given1, m.given2, m.given3, m.lastname].filter(Boolean).join(" ");
+  return full || "?";
+}
+// Reconstruit le nom complet à partir des champs séparés
+function syncName(m) {
+  m.name = [m.given1, m.given2, m.given3, m.lastname].filter(Boolean).join(" ");
+  return m.name;
+}
 function nextId() { return state.nextId++; }
 function edgesOf(id) { return state.relations.filter(r => r.a === id || r.b === id); }
 function bloodConnected(rootId) {
@@ -324,30 +352,27 @@ function draw() {
 
     // Niveau de détail selon le zoom :
     //  très dézoomé : cercles seuls ; zoom moyen : prénom ; zoom fort : tout
-    if (m.name && cam.s >= 0.32) {
-      const parts = m.name.trim().split(/\s+/);
-      const first = parts.slice(0, -1).join(" ");
+    if ((m.given1 || m.lastname) && cam.s >= 0.32) {
       if (cam.s < 0.7) {
-        // Zoom moyen : prénom uniquement
+        // Zoom moyen : premier prénom uniquement
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillStyle = "#2c3e50";
         ctx.font = `600 ${Math.max(9, 13 * cam.s)}px sans-serif`;
-        ctx.fillText(first || m.name, p.x, p.y + r + 14 * cam.s);
+        ctx.fillText(m.given1 || m.lastname, p.x, p.y + r + 14 * cam.s);
       } else {
-      const parts = m.name.trim().split(/\s+/);
-      const first = parts.slice(0, -1).join(" ");
-      const last = parts[parts.length - 1];
+      // Zoom fort : premier prénom + nom de famille (les 2e/3e prénoms restent dans la fiche)
+      const last = m.lastname || "";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillStyle = "#2c3e50";
       ctx.font = `600 ${Math.max(9, 13 * cam.s)}px sans-serif`;
       const sexSym = m.sex === "F" ? " ♀" : m.sex === "M" ? " ♂" : "";
       const noteSym = m.notes ? " ✎" : "";
-      ctx.fillText(first + sexSym + noteSym, p.x, p.y + r + 14 * cam.s);
-      if (parts.length > 1) {
+      ctx.fillText(m.given1 + sexSym + noteSym, p.x, p.y + r + 14 * cam.s);
+      if (last) {
         ctx.font = `bold ${Math.max(9, 13 * cam.s)}px sans-serif`;
         ctx.fillText(last, p.x, p.y + r + 28 * cam.s);
       }
-      let baseY = parts.length > 1 ? 42 : 28;
+      let baseY = last ? 42 : 28;
       if (m.maiden && m.maiden.trim() && m.maiden.trim() !== last) {
         ctx.fillStyle = "#3d8b5f"; ctx.font = `italic ${Math.max(7, 10 * cam.s)}px sans-serif`;
         ctx.fillText("née " + m.maiden.trim(), p.x, p.y + r + baseY * cam.s);
@@ -532,7 +557,7 @@ function addRelative(m, type) {
   const dx = { parent: 0, child: 0, sibling: -1, spouse: 1 }[type];
   const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
   const dist = 160;
-  const nm = { id: nextId(), name: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "",
+  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "",
     photoKid: null, photoAdult: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
   state.members.push(nm);
   if (type === "child") addRelation("child", nm, m); // le nouveau cercle est l'enfant de m
@@ -676,9 +701,15 @@ const memberPanel = document.getElementById("memberPanel");
 function showMemberPanel(m) {
   closePanels();
   memberPanel.innerHTML = `
-    <h2>${m.name || "Nouvelle personne"}</h2>
-    <label>Nom complet (prénom + nom de famille)</label>
-    <input type="text" id="fName" value="${escAttr(m.name)}" placeholder="ex. Jean Dupont">
+    <h2>${escHTML(displayName(m))}</h2>
+    <label>Prénom</label>
+    <input type="text" id="fGiven1" value="${escAttr(m.given1 || "")}" placeholder="ex. Jean">
+    <label>Deuxième prénom</label>
+    <input type="text" id="fGiven2" value="${escAttr(m.given2 || "")}" placeholder="">
+    <label>Troisième prénom</label>
+    <input type="text" id="fGiven3" value="${escAttr(m.given3 || "")}" placeholder="">
+    <label>Nom de famille</label>
+    <input type="text" id="fLast" value="${escAttr(m.lastname || "")}" placeholder="ex. Dupont">
     <label>Nom de jeune fille (nom de naissance, si changé après mariage)</label>
     <input type="text" id="fMaiden" value="${escAttr(m.maiden || "")}" placeholder="ex. Dupont">
     <label>Date de naissance</label><input type="date" id="fBirth" value="${m.birth}">
@@ -744,7 +775,11 @@ function showMemberPanel(m) {
   document.getElementById("delOld").onclick = rmPhoto("photoOld");
   // Lit le formulaire et l'applique à la personne SANS fermer le panneau
   function readForm() {
-    m.name = document.getElementById("fName").value.trim();
+    m.given1 = document.getElementById("fGiven1").value.trim();
+    m.given2 = document.getElementById("fGiven2").value.trim();
+    m.given3 = document.getElementById("fGiven3").value.trim();
+    m.lastname = document.getElementById("fLast").value.trim();
+    syncName(m);
     m.maiden = document.getElementById("fMaiden").value.trim();
     m.birth = document.getElementById("fBirth").value;
     m.birthPlace = document.getElementById("fBirthPlace").value.trim();
@@ -823,7 +858,7 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); draw();
   };
   document.getElementById("relAddChild").onclick = () => {
-    const nm = { id: nextId(), name: "", maiden: "", birth: "", marriage: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
+    const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birth: "", marriage: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
       x: (A.x + B.x)/2, y: Math.max(A.y, B.y) + 160 };
     state.members.push(nm);
     addParentEdge(A.id, nm.id);
@@ -1034,7 +1069,9 @@ function showDemandePanel(data) {
 
 // --- Fusion avec choix pour chaque information et chaque photo ---
 const FIELDS = [
-  ["name", "Nom"], ["maiden", "Nom de jeune fille"], ["birth", "Naissance"],
+  ["given1", "Prénom"], ["given2", "2e prénom"], ["given3", "3e prénom"],
+  ["lastname", "Nom de famille"],
+  ["maiden", "Nom de jeune fille"], ["birth", "Naissance"],
   ["birthPlace", "Lieu de naissance"], ["job", "Métier"], ["marriage", "Mariage"],
   ["death", "Décès"], ["deathPlace", "Lieu de décès"], ["sex", "Sexe"], ["notes", "Notes"]
 ];
@@ -1055,6 +1092,8 @@ function diffMember(a, b) {
 function startMerge(data) {
   const pending = { data, idMap: new Map(), conflicts: [] };
   for (const im of (data.members || [])) {
+    splitNameFields(im);
+    if (!im.name) syncName(im);
     const ln = normalizeName(im.name);
     const local = ln ? state.members.find(m => normalizeName(m.name) === ln) : null;
     if (local) {
@@ -1121,6 +1160,7 @@ function showMergePanel(pending) {
         const sel = mergePanel.querySelector(`input[name="d${ci}-${di}"]:checked`);
         if (sel && sel.value === "theirs") c.local[d.field] = d.theirs;
       });
+      syncName(c.local);
     });
     finishMerge(pending);
   };
@@ -1303,46 +1343,3 @@ document.getElementById("btnInstall").onclick = async () => {
   installPrompt.prompt();
   await installPrompt.userChoice;
   installPrompt = null;
-  document.getElementById("btnInstall").style.display = "none";
-};
-
-// ---------- Recentrer ----------
-function fitView() {
-  // Si "moi" est défini, on revient sur cette personne avec un zoom confortable
-  const me = state.meId && byId(state.meId);
-  if (me) {
-    cam.x = me.x; cam.y = me.y;
-    cam.s = 2.0; // "moi" occupe environ 1/3 de l'écran, comme sur la capture de référence
-    return;
-  }
-  const vis = state.members;
-  if (!vis.length) return;
-  const xs = vis.map(m => m.x), ys = vis.map(m => m.y);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  cam.x = (minX + maxX) / 2; cam.y = (minY + maxY) / 2;
-  const pad = 280;
-  cam.s = Math.min(2, Math.max(0.15, Math.min(W / Math.max(maxX - minX + pad * 2, 300), H / Math.max(maxY - minY + pad * 2, 300))));
-}
-document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
-// ---------- Version et mise à jour ----------
-const APP_VERSION = "1.2.1";
-async function checkUpdate() {
-  if (!navigator.onLine) return;
-  try {
-    const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) return;
-    const v = (await res.json()).version;
-    if (v && v !== APP_VERSION) showUpdateBanner(v);
-  } catch (e) { /* hors ligne ou aperçu local : ignorer */ }
-}
-function showUpdateBanner(v) {
-  let b = document.getElementById("updateBanner");
-  if (!b) {
-    b = document.createElement("div");
-    b.id = "updateBanner";
-    b.style.cssText = "position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:40;background:#3d8b5f;color:#fff;padding:8px 12px;border-radius:20px;font-size:13px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:92vw";
-    document.body.appendChild(b);
-  }
-  b.innerHTML = `🔄 Nouvelle version (${escHTML(v)})`;
-  const btn = document.createElement("button");
-  btn.textContent = "Mettre à jour";

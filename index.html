@@ -454,7 +454,7 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (mode === "member-press" && !moved) {
     const w = toWorldP(e); const m = memberAt(w);
-    if (m) { selectedId = m.id; showMemberPanel(m); }
+    if (m) { selectedId = m.id; showMemberCard(m); }
   } else if (mode === "link-drag" && linkDrag) {
     const w = toWorldP(e); const target = memberAt(w);
     if (target && target.id !== linkDrag.fromM.id) {
@@ -576,6 +576,65 @@ function addRelation(type, A, B) {
 }
 
 // ---------- Panneau membre ----------
+function relationRows(m) {
+  const rows = [];
+  const nm = (id) => { const p = byId(id); return p ? displayName(p) : "?"; };
+  parentIdsOf(m.id).forEach(p => rows.push(["Parent", nm(p)]));
+  state.relations.filter(r => r.type === "parent" && r.a === m.id).forEach(r => rows.push(["Enfant", nm(r.b)]));
+  const s = spouseIdOf(m.id);
+  if (s !== null) rows.push(["Conjoint", nm(s)]);
+  siblingIdsOf(m.id).forEach(x => rows.push(["Frère / sœur", nm(x)]));
+  return rows;
+}
+function fmtDate(d) { return d || ""; }
+
+// Fiche de consultation (jolie, lecture seule)
+function showMemberCard(m) {
+  closePanels();
+  const photos = [
+    ["3-5 ans", m.photoKid], ["~30 ans", m.photoAdult], ["60 ans et +", m.photoOld]
+  ].filter(([label, src]) => src);
+  const mainPhoto = m.photoAdult || m.photoKid || m.photoOld;
+  const rowsData = [
+    ["Naissance", [m.birth, m.birthPlace].filter(Boolean).join(" · ")],
+    ["Mariage", m.marriage || ""],
+    ["Décès", [m.death, m.deathPlace].filter(Boolean).join(" · ")],
+    ["Métier", m.job || ""],
+    ["Sexe", m.sex === "F" ? "Femme" : m.sex === "M" ? "Homme" : ""],
+    ["Notes", m.notes || ""]
+  ].filter(([, v]) => v);
+  const relRows = relationRows(m);
+  memberPanel.innerHTML = `
+    <div style="text-align:center;margin-bottom:6px">
+      ${mainPhoto
+        ? `<img src="${mainPhoto}" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid ${state.meId === m.id ? "#e2a50d" : "#8b7d5f"}">`
+        : `<div style="width:110px;height:110px;border-radius:50%;background:#e8e2d4;border:3px solid #8b7d5f;display:inline-flex;align-items:center;justify-content:center;font-size:44px;color:#9a917e">?</div>`}
+      <h2 style="margin-top:8px">${escHTML(displayName(m))}${m.sex === "F" ? " ♀" : m.sex === "M" ? " ♂" : ""}</h2>
+      ${m.maiden && m.maiden !== lastName(m) ? `<p style="font-size:13px;color:#3d8b5f;font-style:italic">née ${escHTML(m.maiden)}</p>` : ""}
+      ${state.meId === m.id ? `<p style="font-size:12px;color:#e2a50d;font-weight:bold">★ MOI</p>` : ""}
+    </div>
+    ${photos.length > 1 ? `
+    <div style="display:flex;gap:6px;margin:6px 0">
+      ${photos.map(([label, src]) => `<div style="flex:1;text-align:center;font-size:10px;color:#6b6355">
+        <img src="${src}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid #ddd">
+        ${label}</div>`).join("")}
+    </div>` : ""}
+    ${rowsData.map(([k, v]) => `
+      <div style="margin:7px 0">
+        <div style="font-size:11px;color:#8a8272;text-transform:uppercase;letter-spacing:.04em">${k}</div>
+        <div style="font-size:14px;white-space:pre-wrap">${escHTML(v)}</div>
+      </div>`).join("")}
+    ${relRows.length ? `<div style="border-top:1px solid #eee;margin-top:8px;padding-top:6px">
+      ${relRows.map(([k, v]) => `<div style="font-size:13px;margin:3px 0"><span style="color:#8a8272;font-size:11px">${k} de</span> ${escHTML(v)}</div>`).join("")}
+    </div>` : ""}
+    <div class="row">
+      <button class="btn primary" id="fEdit">✏️ Modifier</button>
+      <button class="btn" id="fCloseCard">Fermer</button>
+    </div>`;
+  memberPanel.classList.remove("hidden");
+  document.getElementById("fEdit").onclick = () => showMemberPanel(m);
+  document.getElementById("fCloseCard").onclick = () => memberPanel.classList.add("hidden");
+}
 const memberPanel = document.getElementById("memberPanel");
 function showMemberPanel(m) {
   closePanels();
@@ -623,10 +682,11 @@ function showMemberPanel(m) {
       </div>
     </div>
     <div class="row">
-      <button class="btn primary" id="fSave">Enregistrer</button>
+      <button class="btn" id="fBack">← Fiche</button>
       <button class="btn" id="fMe">${state.meId === m.id ? "★ C'est moi" : "☆ C'est moi"}</button>
       <button class="btn" id="fDelete">Suppr.</button>
-    </div>`;
+    </div>
+    <div class="row"><button class="btn primary" id="fSave">Enregistrer</button></div>`;
   memberPanel.classList.remove("hidden");
 
   document.getElementById("phKid").onclick = () => document.getElementById("fileKid").click();
@@ -660,17 +720,16 @@ function showMemberPanel(m) {
   }
   document.getElementById("fSave").onclick = () => {
     readForm();
-    save(); memberPanel.classList.add("hidden"); refreshFamList(); draw();
+    save(); refreshFamList(); showMemberCard(m); draw();
     toast("Informations enregistrées");
   };
+  document.getElementById("fBack").onclick = () => { readForm(); save(); showMemberCard(m); draw(); };
   document.getElementById("fMe").onclick = () => {
     readForm(); // conserver ce qui est saisi avant de rafraîchir la fiche
     const devientMoi = state.meId !== m.id;
     state.meId = devientMoi ? m.id : null;
     save();
-    const btn = document.getElementById("fMe");
-    btn.textContent = devientMoi ? "★ C'est moi" : "☆ C'est moi";
-    draw();
+    draw(); showMemberCard(m);
     toast(devientMoi ? "Cette personne est maintenant « moi »" : "« Moi » retiré");
   };
   document.getElementById("fDelete").onclick = () => {

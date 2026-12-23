@@ -808,10 +808,17 @@ function memberCheckList(cls) {
 }
 function showSharePanel() {
   closePanels();
+  // Noms de famille uniques (nom actuel + nom de jeune fille)
+  const fams = [...new Set(state.members.map(familyName).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  const famBtns = fams.map(f =>
+    `<button class="btn" style="margin:2px" data-fam="${escAttr(f)}">${escHTML(f)}</button>`).join("")
+    || "<i style='font-size:12px;color:#8a8272'>Aucun nom de famille renseigné</i>";
   sharePanel.innerHTML = `
     <h2>Partager des personnes</h2>
-    <p style="font-size:12px;color:#6b6355">Coche les personnes à envoyer. Le fichier contiendra aussi leurs liens de famille.</p>
-    <div class="row" style="margin-top:6px">
+    <p style="font-size:12px;color:#6b6355">Coche les personnes à envoyer, ou clique sur un nom de famille pour tout sélectionner (nom de jeune fille inclus). Le fichier contiendra aussi leurs liens de famille.</p>
+    <label style="font-size:12px;margin-top:6px">Par nom de famille :</label>
+    <div style="display:flex;flex-wrap:wrap;margin:4px 0 8px">${famBtns}</div>
+    <div class="row" style="margin-top:0">
       <button class="btn" id="shareAll">Tout cocher</button>
       <button class="btn" id="shareNone">Tout décocher</button>
     </div>
@@ -820,9 +827,21 @@ function showSharePanel() {
     </div>
     <div class="row"><button class="btn primary" id="shareGo">Générer le fichier de partage</button></div>`;
   sharePanel.classList.remove("hidden");
-  sharePanel.querySelector(".shareChk") && sharePanel.querySelectorAll(".shareChk").forEach(c => c.onclick = () => {});
+  // Un clic sur un nom de famille coche/décoche toutes les personnes de cette famille
+  sharePanel.querySelectorAll("[data-fam]").forEach(b => b.onclick = () => {
+    const fam = b.dataset.fam;
+    const boxes = [...sharePanel.querySelectorAll(".shareChk")]
+      .filter(c => familyName(byId(+c.value)) === fam);
+    const allChecked = boxes.every(c => c.checked);
+    boxes.forEach(c => c.checked = !allChecked);
+    b.style.background = allChecked ? "#fff" : "#3d8b5f";
+    b.style.color = allChecked ? "" : "#fff";
+  });
   document.getElementById("shareAll").onclick = () => sharePanel.querySelectorAll(".shareChk").forEach(c => c.checked = true);
-  document.getElementById("shareNone").onclick = () => sharePanel.querySelectorAll(".shareChk").forEach(c => c.checked = false);
+  document.getElementById("shareNone").onclick = () => {
+    sharePanel.querySelectorAll(".shareChk").forEach(c => c.checked = false);
+    sharePanel.querySelectorAll("[data-fam]").forEach(b => { b.style.background = "#fff"; b.style.color = ""; });
+  };
   document.getElementById("shareGo").onclick = () => {
     const ids = new Set([...sharePanel.querySelectorAll(".shareChk:checked")].map(c => +c.value));
     if (!ids.size) { toast("Sélectionne au moins une personne"); return; }

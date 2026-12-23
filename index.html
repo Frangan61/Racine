@@ -78,7 +78,7 @@
   </div>
 </div>
 <div id="toast"></div>
-<div id="lightbox" class="hidden" style="display:none"></div>
+<div id="lightbox" style="display:none"></div>
 
 <script>
 "use strict";
@@ -1305,7 +1305,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.1.1";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

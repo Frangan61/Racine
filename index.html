@@ -589,7 +589,11 @@ function addParentEdge(parentId, childId) {
 function addSpouseEdge(x, y) {
   if (x === y || !byId(x) || !byId(y)) return;
   if (hasRelation("spouse", x, y)) return;
-  state.relations.push({ id: nextId(), type: "spouse", a: x, b: y });
+  // Pre-remplir la date et le lieu de mariage depuis l'un des deux epoux
+  const A = byId(x), B = byId(y);
+  const mDate = (A.marriage || B.marriage || "");
+  const mPlace = (A.marriagePlace || B.marriagePlace || "");
+  state.relations.push({ id: nextId(), type: "spouse", a: x, b: y, marriage: mDate, marriagePlace: mPlace });
 }
 function inferRelations(type, A, B) {
   // A est le/la {type} de B (sémantique de addRelation) : en déduire les liens évidents
@@ -924,8 +928,15 @@ function showMemberPanel(m) {
     m.birthPlace = document.getElementById("fBirthPlace").value.trim();
     m.nationality = document.getElementById("fNationality").value.trim();
     m.job = document.getElementById("fJob").value.trim();
+    const oldMarriage = m.marriage, oldMarriagePlace = m.marriagePlace || "";
     m.marriage = document.getElementById("fMarriage").dataset.iso || "";
     m.marriagePlace = document.getElementById("fMarriagePlace").value.trim();
+    // Le mariage est le meme evenement : tenir le lien conjoint a jour
+    const spRel = state.relations.find(r => r.type === "spouse" && (r.a === m.id || r.b === m.id));
+    if (spRel) {
+      if (!spRel.marriage || spRel.marriage === oldMarriage) spRel.marriage = m.marriage;
+      if (!spRel.marriagePlace || spRel.marriagePlace === oldMarriagePlace) spRel.marriagePlace = m.marriagePlace;
+    }
     m.death = document.getElementById("fDeath").dataset.iso || "";
     m.deathPlace = document.getElementById("fDeathPlace").value.trim();
     m.sex = document.getElementById("fSex").value;
@@ -1008,9 +1019,21 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); selectedId = nm.id; showMemberPanel(nm); draw();
   };
   const relDate = document.getElementById("relDate");
-  if (relDate) relDate.onchange = () => { r.marriage = relDate.dataset.iso || ""; save(); draw(); };
+  if (relDate) relDate.onchange = () => {
+      r.marriage = relDate.dataset.iso || "";
+      const A2 = byId(r.a), B2 = byId(r.b);
+      if (A2 && (!A2.marriage || A2.marriage !== r.marriage)) A2.marriage = r.marriage;
+      if (B2 && (!B2.marriage || B2.marriage !== r.marriage)) B2.marriage = r.marriage;
+      save(); draw();
+    };
   const relPlace = document.getElementById("relPlace");
-  if (relPlace) relPlace.onchange = () => { r.marriagePlace = relPlace.value.trim(); save(); draw(); };
+  if (relPlace) relPlace.onchange = () => {
+      r.marriagePlace = relPlace.value.trim();
+      const A3 = byId(r.a), B3 = byId(r.b);
+      if (A3 && (!A3.marriagePlace || A3.marriagePlace !== r.marriagePlace)) A3.marriagePlace = r.marriagePlace;
+      if (B3 && (!B3.marriagePlace || B3.marriagePlace !== r.marriagePlace)) B3.marriagePlace = r.marriagePlace;
+      save(); draw();
+    };
 }
 
 // ---------- Choix du type de lien ----------
@@ -1508,7 +1531,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.6";
+const APP_VERSION = "1.4.7";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

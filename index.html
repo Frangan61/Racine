@@ -259,6 +259,21 @@ function visibleRelations(vis) {
   return state.relations.filter(r => ids.has(r.a) && ids.has(r.b));
 }
 
+function parentAnchor(cid) {
+  // Depart du trait vers un enfant : le coeur du couple de parents, ou le parent seul
+  const C = byId(cid);
+  if (!C) return null;
+  const ps = state.relations.filter(r => r.type === "parent" && r.b === cid);
+  if (!ps.length) return null;
+  if (ps.length >= 2) {
+    const P1 = byId(ps[0].a), P2 = byId(ps[1].a);
+    if (P1 && P2 && hasRelation("spouse", P1.id, P2.id))
+      return { x: (P1.x + P2.x) / 2, y: (P1.y + P2.y) / 2, child: C, rels: ps, separate: false };
+  }
+  const P1 = byId(ps[0].a);
+  if (!P1) return null;
+  return { x: P1.x, y: P1.y, child: C, rels: ps, separate: ps.length >= 2 };
+}
 // ---------- Rendu ----------
 const colors = { parent: "#7a6a53", spouse: "#c0392b", sibling: "#3d8b5f" };
 const images = new Map();
@@ -290,6 +305,7 @@ function draw() {
 
   // Liens (masqués si le filtre l'indique)
   for (const r of rels) {
+    if (r.type === "parent") continue; // trait unique dessine ci-dessous depuis le coeur du couple
     const A = byId(r.a), B = byId(r.b);
     if (!A || !B) continue;
     const p1 = toScreen(A.x, A.y), p2 = toScreen(B.x, B.y);
@@ -311,6 +327,34 @@ function draw() {
         ctx.font = `${Math.max(7, 9 * cam.s)}px sans-serif`;
         ctx.fillText("m. " + fmtDate(r.marriage) + (r.marriagePlace ? " · " + r.marriagePlace : ""), mid.x, mid.y + 12 * cam.s);
       }
+    }
+  }
+
+  // Un seul trait par enfant : il part du coeur du couple de parents
+  const drawnChild = new Set();
+  for (const r of rels) {
+    if (r.type !== "parent" || drawnChild.has(r.b)) continue;
+    const an = parentAnchor(r.b);
+    if (!an) continue;
+    drawnChild.add(r.b);
+    const C = an.child, ps = an.rels;
+    const drawLine = (x1, y1, x2, y2) => {
+      ctx.strokeStyle = colors.parent;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      const m2 = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+      ctx.beginPath(); ctx.arc(m2.x, m2.y, 9 * cam.s, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff"; ctx.fill();
+      ctx.strokeStyle = colors.parent; ctx.lineWidth = 2; ctx.stroke();
+    };
+    ctx.lineWidth = Math.max(2, 3 * cam.s * (ps.includes(activeRelation) ? 1.6 : 1));
+    if (an.separate) {
+      for (const pr of ps) {
+        const P = byId(pr.a); if (!P) continue;
+        drawLine(toScreen(P.x, P.y).x, toScreen(P.x, P.y).y, toScreen(C.x, C.y).x, toScreen(C.x, C.y).y);
+      }
+    } else {
+      const a1 = toScreen(an.x, an.y), c1 = toScreen(C.x, C.y);
+      drawLine(a1.x, a1.y, c1.x, c1.y);
     }
   }
 
@@ -539,7 +583,11 @@ function relationAt(w) {
   for (const r of visibleRelations(visibleMembers())) {
     const A = byId(r.a), B = byId(r.b);
     if (!A || !B) continue;
-    const mx = (A.x + B.x)/2, my = (A.y + B.y)/2;
+    let mx = (A.x + B.x)/2, my = (A.y + B.y)/2;
+    if (r.type === "parent") {
+      const an = parentAnchor(r.b);
+      if (an && !an.separate) { mx = (an.x + an.child.x) / 2; my = (an.y + an.child.y) / 2; }
+    }
     const d = Math.hypot(mx - w.x, my - w.y);
     if (d < bd) { bd = d; best = r; }
   }
@@ -1727,7 +1775,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.7.3";
+const APP_VERSION = "1.7.4";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

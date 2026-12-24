@@ -572,9 +572,11 @@ function showAddChooser(m) {
     ${mk("aunt", "⊕ Tante / Tonton (frère ou sœur d'un parent)")}
     ${mk("cousin", "⊕ Cousin(e) (enfant d'une tante ou d'un tonton)")}`;
   typeChooser.classList.remove("hidden");
-  const sc = toScreen(m.x, m.y + 40);
-  typeChooser.style.left = Math.max(8, Math.min(sc.x + 10, innerWidth - 290)) + "px";
-  typeChooser.style.top = Math.max(56, sc.y - 60) + "px";
+  // Attention : toScreen donne des pixels internes (x densite) ; les styles veulent des pixels visibles
+  const sc = toScreen(m.x, m.y);
+  const cssX = sc.x / devicePixelRatio, cssY = sc.y / devicePixelRatio;
+  typeChooser.style.left = Math.max(8, Math.min(cssX + 10, innerWidth - 290)) + "px";
+  typeChooser.style.top = Math.max(56, Math.min(cssY + 20, innerHeight - 320)) + "px";
   typeChooser.querySelectorAll("[data-a]").forEach(b => b.onclick = () => addRelativeByType(m, b.dataset.a));
 }
 function newRelativeOf(m) {
@@ -1725,7 +1727,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.7.2";
+const APP_VERSION = "1.7.3";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

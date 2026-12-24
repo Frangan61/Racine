@@ -174,7 +174,7 @@ function load() {
     if (raw) { state = JSON.parse(raw); migratePhotos(state); return; }
   } catch(e) {}
   // Premier lancement : un seul cercle "?"
-  state.members.push({ id: 1, name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
+  state.members.push({ id: 1, name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", nationality: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
   state.nextId = 2;
 }
 
@@ -367,7 +367,8 @@ function draw() {
       ctx.font = `600 ${Math.max(9, 13 * cam.s)}px sans-serif`;
       const sexSym = m.sex === "F" ? " ♀" : m.sex === "M" ? " ♂" : "";
       const noteSym = m.notes ? " ✎" : "";
-      ctx.fillText(m.given1 + sexSym + noteSym, p.x, p.y + r + 14 * cam.s);
+      const natSym = flagsOf(m.nationality);
+      ctx.fillText((natSym ? natSym + " " : "") + m.given1 + sexSym + noteSym, p.x, p.y + r + 14 * cam.s);
       if (last) {
         ctx.font = `bold ${Math.max(9, 13 * cam.s)}px sans-serif`;
         ctx.fillText(last, p.x, p.y + r + 28 * cam.s);
@@ -557,7 +558,7 @@ function addRelative(m, type) {
   const dx = { parent: 0, child: 0, sibling: -1, spouse: 1 }[type];
   const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
   const dist = 160;
-  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", death: "", deathPlace: "", sex: "", notes: "",
+  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", nationality: "", death: "", deathPlace: "", sex: "", notes: "",
     photoKid: null, photoAdult: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
   state.members.push(nm);
   if (type === "child") addRelation("child", nm, m); // le nouveau cercle est l'enfant de m
@@ -642,6 +643,33 @@ function fmtDate(d) {
   if (!m) return d;
   return (+m[3]) + " " + MOIS_FR[+m[2] - 1] + " " + m[1];
 }
+
+// ---------- Nationalités et drapeaux ----------
+const PAYS = {"france":"FR","belgique":"BE","suisse":"CH","canada":"CA","luxembourg":"LU","monaco":"MC","andorre":"AD","italie":"IT","espagne":"ES","portugal":"PT","allemagne":"DE","autriche":"AT","royaume-uni":"GB","royaume uni":"GB","angleterre":"GB","écosse":"GB","pays-bas":"NL","pays bas":"NL","hollande":"NL","irlande":"IE","pologne":"PL","russie":"RU","ukraine":"UA","biélorussie":"BY","lituanie":"LT","lettonie":"LV","estonie":"EE","tchéquie":"CZ","slovaquie":"SK","slovénie":"SI","croatie":"HR","serbie":"RS","bosnie":"BA","bosnie-herzégovine":"BA","monténégro":"ME","macédoine":"MK","albanie":"AL","grèce":"GR","turquie":"TR","chypre":"CY","malte":"MT","danemark":"DK","suède":"SE","norvège":"NO","finlande":"FI","islande":"IS","hongrie":"HU","roumanie":"RO","bulgarie":"BG","moldavie":"MD","géorgie":"GE","arménie":"AM","azerbaïdjan":"AZ","kazakhstan":"KZ","maroc":"MA","algérie":"DZ","tunisie":"TN","libye":"LY","égypte":"EG","israël":"IL","liban":"LB","syrie":"SY","iran":"IR","irak":"IQ","jordanie":"JO","arabie saoudite":"SA","yémen":"YE","oman":"OM","koweït":"KW","qatar":"QA","émirats arabes unis":"AE","sénégal":"SN","mali":"ML","niger":"NE","tchad":"TD","mauritanie":"MR","gambie":"GM","guinée":"GN","guinée-bissau":"GW","sierra leone":"SL","libéria":"LR","côte d'ivoire":"CI","burkina faso":"BF","bénin":"BJ","togo":"TG","ghana":"GH","nigéria":"NG","cameroun":"CM","gabon":"GA","congo":"CG","république démocratique du congo":"CD","rd congo":"CD","république centrafricaine":"CF","angola":"AO","éthiopie":"ET","somalie":"SO","kenya":"KE","tanzanie":"TZ","ouganda":"UG","rwanda":"RW","burundi":"BI","madagascar":"MG","maurice":"MU","seychelles":"SC","comores":"KM","afrique du sud":"ZA","namibie":"NA","zimbabwe":"ZW","zambie":"ZM","botswana":"BW","mozambique":"MZ","malawi":"MW","soudan":"SD","soudan du sud":"SS","érythrée":"ER","djibouti":"DJ","cap-vert":"CV","inde":"IN","pakistan":"PK","bangladesh":"BD","sri lanka":"LK","népal":"NP","bhoutan":"BT","birmanie":"MM","myanmar":"MM","thailande":"TH","thaïlande":"TH","laos":"LA","cambodge":"KH","vietnam":"VN","viêt nam":"VN","malaisie":"MY","singapour":"SG","indonésie":"ID","philippines":"PH","chine":"CN","taïwan":"TW","japon":"JP","corée":"KR","corée du sud":"KR","corée du nord":"KP","mongolie":"MN","états-unis":"US","etats-unis":"US","états unis":"US","usa":"US","mexique":"MX","guatemala":"GT","honduras":"HN","salvador":"SV","nicaragua":"NI","costa rica":"CR","panama":"PA","cuba":"CU","jamaïque":"JM","haïti":"HT","république dominicaine":"DO","porto rico":"PR","bahamas":"BS","trinité-et-tobago":"TT","trinité":"TT","colombie":"CO","venezuela":"VE","équateur":"EC","pérou":"PE","bolivie":"BO","brésil":"BR","chili":"CL","argentine":"AR","uruguay":"UY","paraguay":"PY","suriname":"SR","guyana":"GY","australie":"AU","nouvelle-zélande":"NZ","nouvelle zélande":"NZ","papouasie-nouvelle-guinée":"PG","fidji":"FJ","vanuatu":"VU","nouvelle-calédonie":"NC","polynésie française":"PF","tahiti":"PF","groenland":"GL","sahara occidental":"EH"};
+function flagOf(code) { return String.fromCodePoint(0x1F1E6 + code.charCodeAt(0) - 65, 0x1F1E6 + code.charCodeAt(1) - 65); }
+function normCountry(s) { return s.toLowerCase().replace(/’/g, "'").replace(/^l[ea]\s+/, "").trim(); }
+function flagsOf(nat) {
+  if (!nat) return "";
+  return nat.split(/[,\/]/).map(normCountry).filter(Boolean).map(function (p) { return PAYS[p] ? flagOf(PAYS[p]) : ""; }).filter(Boolean).join("");
+}
+function fmtNationality(nat) {
+  if (!nat) return "";
+  return nat.split(/[,\/]/).map(function (s) { return s.trim(); }).filter(Boolean).map(function (p) {
+    const code = PAYS[normCountry(p)];
+    const disp = p.charAt(0).toUpperCase() + p.slice(1);
+    return code ? flagOf(code) + " " + disp : disp;
+  }).join(" · ");
+}
+(function fillCountryList() {
+  let dl = document.getElementById("countryList");
+  if (!dl) { dl = document.createElement("datalist"); dl.id = "countryList"; document.body.appendChild(dl); }
+  const names = Object.keys(PAYS).map(function (k) {
+    let d = k.replace(/^l[ea]\s+/, "");
+    d = d.charAt(0).toUpperCase() + d.slice(1);
+    return [d, PAYS[k]];
+  }).sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+  dl.innerHTML = names.map(function (n) { return '<option value="' + n[0] + '">' + flagOf(n[1]) + "</option>"; }).join("");
+})();
 
 // ---------- Calendrier français (remplace le sélecteur natif, qui suivait la langue du navigateur) ----------
 const CAL_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -760,6 +788,7 @@ function showMemberCard(m) {
   const mainPhoto = m.photoAdult || m.photoKid || m.photoOld;
   const rowsData = [
     ["Naissance", [fmtDate(m.birth), m.birthPlace].filter(Boolean).join(" · ")],
+    ["Nationalité", fmtNationality(m.nationality)],
     ["Mariage", [fmtDate(m.marriage), m.marriagePlace].filter(Boolean).join(" · ")],
     ["Décès", [fmtDate(m.death), m.deathPlace].filter(Boolean).join(" · ")],
     ["Métier", m.job || ""],
@@ -821,6 +850,8 @@ function showMemberPanel(m) {
     <label>Date de naissance</label><input type="text" class="dateFR" id="fBirth" readonly value="${fmtDate(m.birth)}" data-iso="${m.birth || ""}" placeholder="Choisir une date">
     <label>Lieu de naissance</label>
     <input type="text" id="fBirthPlace" value="${escAttr(m.birthPlace || "")}" placeholder="ex. Lyon, France">
+    <label>Nationalité</label>
+    <input type="text" id="fNationality" list="countryList" value="${escAttr(m.nationality || "")}" placeholder="ex. France — double : France, Italie">
     <label>Métier</label>
     <input type="text" id="fJob" value="${escAttr(m.job || "")}" placeholder="ex. Boulanger">
     <label>Date de mariage</label><input type="text" class="dateFR" id="fMarriage" readonly value="${fmtDate(m.marriage)}" data-iso="${m.marriage || ""}" placeholder="Choisir une date">
@@ -891,6 +922,7 @@ function showMemberPanel(m) {
     m.maiden = document.getElementById("fMaiden").value.trim();
     m.birth = document.getElementById("fBirth").dataset.iso || "";
     m.birthPlace = document.getElementById("fBirthPlace").value.trim();
+    m.nationality = document.getElementById("fNationality").value.trim();
     m.job = document.getElementById("fJob").value.trim();
     m.marriage = document.getElementById("fMarriage").dataset.iso || "";
     m.marriagePlace = document.getElementById("fMarriagePlace").value.trim();
@@ -968,7 +1000,7 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); draw();
   };
   document.getElementById("relAddChild").onclick = () => {
-    const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birth: "", marriage: "", marriagePlace: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
+    const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birth: "", marriage: "", marriagePlace: "", nationality: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
       x: (A.x + B.x)/2, y: Math.max(A.y, B.y) + 160 };
     state.members.push(nm);
     addParentEdge(A.id, nm.id);
@@ -1184,7 +1216,7 @@ const FIELDS = [
   ["given1", "Prénom"], ["given2", "2e prénom"], ["given3", "3e prénom"],
   ["lastname", "Nom de famille"],
   ["maiden", "Nom de jeune fille"], ["birth", "Naissance"],
-  ["birthPlace", "Lieu de naissance"], ["job", "Métier"], ["marriage", "Mariage"], ["marriagePlace", "Lieu de mariage"],
+  ["birthPlace", "Lieu de naissance"], ["nationality", "Nationalité"], ["job", "Métier"], ["marriage", "Mariage"], ["marriagePlace", "Lieu de mariage"],
   ["death", "Décès"], ["deathPlace", "Lieu de décès"], ["sex", "Sexe"], ["notes", "Notes"]
 ];
 function normalizeName(s) {
@@ -1476,7 +1508,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.5";
+const APP_VERSION = "1.4.6";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

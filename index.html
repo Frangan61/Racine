@@ -660,9 +660,11 @@ function renderCal() {
   const nb = new Date(calY, calM + 1, 0).getDate();
   const start = (new Date(calY, calM, 1).getDay() + 6) % 7;
   let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
-    '<button id="calPrev" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">◀</button>' +
-    '<b style="color:#2c3e50">' + CAL_MOIS[calM] + " " + calY + '</b>' +
-    '<button id="calNext" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">▶</button></div>' +
+    '<button id="calPrevY" title="Année précédente" style="border:none;background:none;font-size:14px;cursor:pointer;padding:2px 4px">«</button>' +
+    '<button id="calPrev" title="Mois précédent" style="border:none;background:none;font-size:15px;cursor:pointer;padding:2px 5px">◀</button>' +
+    '<b id="calTitle" title="Choisir le mois et l'année" style="color:#2c3e50;cursor:pointer;background:#f6f2e8;border-radius:8px;padding:4px 10px">' + CAL_MOIS[calM] + " " + calY + '</b>' +
+    '<button id="calNext" title="Mois suivant" style="border:none;background:none;font-size:15px;cursor:pointer;padding:2px 5px">▶</button>' +
+    '<button id="calNextY" title="Année suivante" style="border:none;background:none;font-size:14px;cursor:pointer;padding:2px 4px">»</button></div>' +
     '<table style="width:100%;border-collapse:collapse"><tr>';
   ["L", "M", "M", "J", "V", "S", "D"].forEach(function (d) {
     html += '<td style="color:#8a8272;font-size:11px;padding:2px 0;text-align:center">' + d + "</td>";
@@ -685,6 +687,9 @@ function renderCal() {
   c.innerHTML = html;
   document.getElementById("calPrev").onclick = function () { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
   document.getElementById("calNext").onclick = function () { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
+  document.getElementById("calPrevY").onclick = function () { calY--; renderCal(); };
+  document.getElementById("calNextY").onclick = function () { calY++; renderCal(); };
+  document.getElementById("calTitle").onclick = renderCalMY;
   document.getElementById("calClear").onclick = function () {
     if (calField) { calField.dataset.iso = ""; calField.value = ""; if (calField.onchange) calField.onchange(); }
     closeCal();
@@ -695,6 +700,27 @@ function renderCal() {
       if (calField) { calField.dataset.iso = el.dataset.d; calField.value = fmtDate(el.dataset.d); if (calField.onchange) calField.onchange(); }
       closeCal();
     };
+  });
+}
+function renderCalMY() {
+  const c = ensureCal();
+  let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+    '<button id="myPrevY" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">◀</button>' +
+    '<input id="myYear" type="number" inputmode="numeric" value="' + calY + '" style="width:90px;text-align:center;font-size:16px;font-weight:bold;border:1px solid #8b7d5f;border-radius:8px;padding:4px;color:#2c3e50;background:#fff">' +
+    '<button id="myNextY" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">▶</button></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px">';
+  CAL_MOIS.forEach(function (mo, i) {
+    html += '<button class="myMonth" data-m="' + i + '" style="border:1px solid #d9d2c0;background:' + (i === calM ? "#3a6ea5" : "#f6f2e8") + ';color:' + (i === calM ? "#fff" : "#2c3e50") + ';border-radius:8px;padding:9px 2px;cursor:pointer;font-size:13px">' + MOIS_FR[i] + "</button>";
+  });
+  html += '</div><button id="myBack" style="width:100%;margin-top:10px;border:none;background:#8b7d5f;color:#fff;border-radius:8px;padding:7px;cursor:pointer">Retour aux jours</button>';
+  c.innerHTML = html;
+  const yIn = document.getElementById("myYear");
+  yIn.onchange = function () { const v = parseInt(yIn.value, 10); if (v >= 1 && v <= 9999) calY = v; renderCalMY(); };
+  document.getElementById("myPrevY").onclick = function () { calY--; renderCalMY(); };
+  document.getElementById("myNextY").onclick = function () { calY++; renderCalMY(); };
+  document.getElementById("myBack").onclick = renderCal;
+  c.querySelectorAll(".myMonth").forEach(function (b) {
+    b.onclick = function () { calM = +b.dataset.m; renderCal(); };
   });
 }
 function openCal(field) {
@@ -1443,7 +1469,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.2";
+const APP_VERSION = "1.4.3";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

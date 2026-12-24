@@ -1343,3 +1343,60 @@ document.getElementById("btnInstall").onclick = async () => {
   installPrompt.prompt();
   await installPrompt.userChoice;
   installPrompt = null;
+  document.getElementById("btnInstall").style.display = "none";
+};
+
+// ---------- Recentrer ----------
+function fitView() {
+  // Si "moi" est défini, on revient sur cette personne avec un zoom confortable
+  const me = state.meId && byId(state.meId);
+  if (me) {
+    cam.x = me.x; cam.y = me.y;
+    cam.s = 2.0; // "moi" occupe environ 1/3 de l'écran, comme sur la capture de référence
+    return;
+  }
+  const vis = state.members;
+  if (!vis.length) return;
+  const xs = vis.map(m => m.x), ys = vis.map(m => m.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  cam.x = (minX + maxX) / 2; cam.y = (minY + maxY) / 2;
+  const pad = 280;
+  cam.s = Math.min(2, Math.max(0.15, Math.min(W / Math.max(maxX - minX + pad * 2, 300), H / Math.max(maxY - minY + pad * 2, 300))));
+}
+document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
+// ---------- Version et mise à jour ----------
+const APP_VERSION = "1.3.0";
+async function checkUpdate() {
+  if (!navigator.onLine) return;
+  try {
+    const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const v = (await res.json()).version;
+    if (v && v !== APP_VERSION) showUpdateBanner(v);
+  } catch (e) { /* hors ligne ou aperçu local : ignorer */ }
+}
+function showUpdateBanner(v) {
+  let b = document.getElementById("updateBanner");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "updateBanner";
+    b.style.cssText = "position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:40;background:#3d8b5f;color:#fff;padding:8px 12px;border-radius:20px;font-size:13px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:92vw";
+    document.body.appendChild(b);
+  }
+  b.innerHTML = `🔄 Nouvelle version (${escHTML(v)})`;
+  const btn = document.createElement("button");
+  btn.textContent = "Mettre à jour";
+  btn.style.cssText = "border:none;background:#fff;color:#2c3e50;border-radius:12px;padding:4px 10px;font-weight:bold;cursor:pointer";
+  btn.onclick = () => location.reload();
+  b.appendChild(btn);
+}
+checkUpdate();
+
+load();
+resize();
+fitView();
+updateFilterBadge();
+draw();
+</script>
+</body>
+</html>

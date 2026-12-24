@@ -312,7 +312,9 @@ function draw() {
     const mid = { x: (p1.x + p2.x)/2, y: (p1.y + p2.y)/2 };
     ctx.strokeStyle = colors[r.type] || "#888";
     ctx.lineWidth = Math.max(2, 3 * cam.s * (r === activeRelation ? 1.6 : 1));
+    if (r.type === "spouse" && r.divorced) ctx.setLineDash([6 * cam.s, 5 * cam.s]);
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    ctx.setLineDash([]);
     // pastille au milieu (cible de clic)
     ctx.beginPath(); ctx.arc(mid.x, mid.y, 9 * cam.s, 0, Math.PI * 2);
     ctx.fillStyle = "#fff"; ctx.fill();
@@ -320,7 +322,7 @@ function draw() {
     if (r.type === "spouse") {
       ctx.fillStyle = "#c0392b";
       ctx.font = `${Math.max(8, 11 * cam.s)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText("♥", mid.x, mid.y);
+      ctx.fillText(r.divorced ? "💔" : "♥", mid.x, mid.y);
       // Très zoomé : la date de mariage apparaît près du cœur
       if (r.marriage && cam.s >= 3) {
         ctx.fillStyle = "#8a8272";
@@ -657,7 +659,8 @@ function addRelativeByType(m, type) {
     nm = newRelativeOf(m);
     if (type === "child") addRelation("child", nm, m);
     else addRelation(type, m, nm);
-    toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : "Conjoint ajouté");
+    const alreadyMarried = state.relations.filter(rr => rr.type === "spouse" && (rr.a === m.id || rr.b === m.id)).length > 1;
+    toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : (alreadyMarried ? "Remariage : nouveau conjoint ajouté" : "Conjoint ajouté"));
   }
   if (!nm) return;
   selectedId = nm.id;
@@ -1229,7 +1232,7 @@ const linkPanel = document.getElementById("linkPanel");
 function relationLabel(r) {
   const A = byId(r.a), B = byId(r.b);
   if (r.type === "parent") return `${displayName(A)} est le parent de ${displayName(B)}`;
-  if (r.type === "spouse") return `${displayName(A)} ♥ ${displayName(B)}`;
+  if (r.type === "spouse") return displayName(A) + (r.divorced ? " 💔 divorcés de " : " ♥ ") + displayName(B);
   return `${displayName(A)} et ${displayName(B)} : frère / sœur`;
 }
 function showLinkPanel(r, cx, cy) {
@@ -1240,6 +1243,7 @@ function showLinkPanel(r, cx, cy) {
   if (r.type === "spouse") {
     html += `<label>Date de mariage</label><input type="text" class="dateFR" id="relDate" readonly value="${fmtDate(r.marriage)}" data-iso="${r.marriage || ""}" placeholder="Choisir une date">`;
     html += `<label>Lieu de mariage</label><input type="text" id="relPlace" value="${escAttr(r.marriagePlace || "")}" placeholder="ex. Lyon, France">`;
+    html += `<button class="btn" style="width:100%;margin-top:10px" id="relDivorce">` + (r.divorced ? "♥ Annuler le divorce" : "💔 Divorcés") + `</button>`;
   }
   html += `<div class="row">
       <button class="btn primary" id="relAddChild">Ajouter un enfant</button>
@@ -1260,6 +1264,12 @@ function showLinkPanel(r, cx, cy) {
     addParentEdge(A.id, nm.id);
     addParentEdge(B.id, nm.id);
     activeRelation = null; autoLayout(); save(); closePanels(); selectedId = nm.id; showMemberPanel(nm); draw();
+  };
+  const relDiv = document.getElementById("relDivorce");
+  if (relDiv) relDiv.onclick = () => {
+    r.divorced = !r.divorced;
+    relDiv.textContent = r.divorced ? "♥ Annuler le divorce" : "💔 Divorcés";
+    save(); draw();
   };
   const relDate = document.getElementById("relDate");
   if (relDate) relDate.onchange = () => {
@@ -1775,7 +1785,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.7.4";
+const APP_VERSION = "1.8.0";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

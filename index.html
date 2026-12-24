@@ -590,6 +590,25 @@ function addSpouseEdge(x, y) {
   const mDate = (A.marriage || B.marriage || "");
   const mPlace = (A.marriagePlace || B.marriagePlace || "");
   state.relations.push({ id: nextId(), type: "spouse", a: x, b: y, marriage: mDate, marriagePlace: mPlace });
+  // ... et dans la fiche de chaque epoux si elle est vide (c'est le meme evenement)
+  if (mDate) { if (!A.marriage) A.marriage = mDate; if (!B.marriage) B.marriage = mDate; }
+  if (mPlace) { if (!A.marriagePlace) A.marriagePlace = mPlace; if (!B.marriagePlace) B.marriagePlace = mPlace; }
+}
+// Rattrapage des mariages crees avant la synchronisation : complete les champs vides
+function syncMarriages() {
+  state.relations.forEach(function (rel) {
+    if (rel.type !== "spouse") return;
+    const A = byId(rel.a), B = byId(rel.b);
+    if (!A || !B) return;
+    const d = rel.marriage || A.marriage || B.marriage || "";
+    const p = rel.marriagePlace || A.marriagePlace || B.marriagePlace || "";
+    if (!rel.marriage && d) rel.marriage = d;
+    if (!rel.marriagePlace && p) rel.marriagePlace = p;
+    if (!A.marriage && d) A.marriage = d;
+    if (!A.marriagePlace && p) A.marriagePlace = p;
+    if (!B.marriage && d) B.marriage = d;
+    if (!B.marriagePlace && p) B.marriagePlace = p;
+  });
 }
 function inferRelations(type, A, B) {
   // A est le/la {type} de B (sémantique de addRelation) : en déduire les liens évidents
@@ -1527,7 +1546,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.8";
+const APP_VERSION = "1.4.9";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {
@@ -1555,6 +1574,7 @@ function showUpdateBanner(v) {
 checkUpdate();
 
 load();
+syncMarriages();
 resize();
 fitView();
 updateFilterBadge();

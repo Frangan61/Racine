@@ -174,7 +174,7 @@ function load() {
     if (raw) { state = JSON.parse(raw); migratePhotos(state); return; }
   } catch(e) {}
   // Premier lancement : un seul cercle "?"
-  state.members.push({ id: 1, name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
+  state.members.push({ id: 1, name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", death: "", deathPlace: "", sex: "", notes: "", photoKid: null, photoAdult: null, photoOld: null, x: 0, y: 0 });
   state.nextId = 2;
 }
 
@@ -308,7 +308,7 @@ function draw() {
       if (r.marriage && cam.s >= 1.3) {
         ctx.fillStyle = "#8a8272";
         ctx.font = `${Math.max(7, 9 * cam.s)}px sans-serif`;
-        ctx.fillText("m. " + fmtDate(r.marriage), mid.x, mid.y + 12 * cam.s);
+        ctx.fillText("m. " + fmtDate(r.marriage) + (r.marriagePlace ? " · " + r.marriagePlace : ""), mid.x, mid.y + 12 * cam.s);
       }
     }
   }
@@ -557,7 +557,7 @@ function addRelative(m, type) {
   const dx = { parent: 0, child: 0, sibling: -1, spouse: 1 }[type];
   const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
   const dist = 160;
-  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", death: "", deathPlace: "", sex: "", notes: "",
+  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", death: "", deathPlace: "", sex: "", notes: "",
     photoKid: null, photoAdult: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
   state.members.push(nm);
   if (type === "child") addRelation("child", nm, m); // le nouveau cercle est l'enfant de m
@@ -760,7 +760,7 @@ function showMemberCard(m) {
   const mainPhoto = m.photoAdult || m.photoKid || m.photoOld;
   const rowsData = [
     ["Naissance", [fmtDate(m.birth), m.birthPlace].filter(Boolean).join(" · ")],
-    ["Mariage", fmtDate(m.marriage)],
+    ["Mariage", [fmtDate(m.marriage), m.marriagePlace].filter(Boolean).join(" · ")],
     ["Décès", [fmtDate(m.death), m.deathPlace].filter(Boolean).join(" · ")],
     ["Métier", m.job || ""],
     ["Sexe", m.sex === "F" ? "Femme" : m.sex === "M" ? "Homme" : ""],
@@ -824,6 +824,8 @@ function showMemberPanel(m) {
     <label>Métier</label>
     <input type="text" id="fJob" value="${escAttr(m.job || "")}" placeholder="ex. Boulanger">
     <label>Date de mariage</label><input type="text" class="dateFR" id="fMarriage" readonly value="${fmtDate(m.marriage)}" data-iso="${m.marriage || ""}" placeholder="Choisir une date">
+    <label>Lieu de mariage</label>
+    <input type="text" id="fMarriagePlace" value="${escAttr(m.marriagePlace || "")}" placeholder="ex. Lyon, France">
     <label>Date de décès (vide si vivant)</label><input type="text" class="dateFR" id="fDeath" readonly value="${fmtDate(m.death)}" data-iso="${m.death || ""}" placeholder="Choisir une date">
     <label>Lieu de décès</label>
     <input type="text" id="fDeathPlace" value="${escAttr(m.deathPlace || "")}" placeholder="ex. Paris, France">
@@ -891,6 +893,7 @@ function showMemberPanel(m) {
     m.birthPlace = document.getElementById("fBirthPlace").value.trim();
     m.job = document.getElementById("fJob").value.trim();
     m.marriage = document.getElementById("fMarriage").dataset.iso || "";
+    m.marriagePlace = document.getElementById("fMarriagePlace").value.trim();
     m.death = document.getElementById("fDeath").dataset.iso || "";
     m.deathPlace = document.getElementById("fDeathPlace").value.trim();
     m.sex = document.getElementById("fSex").value;
@@ -950,6 +953,7 @@ function showLinkPanel(r, cx, cy) {
   let html = `<h2>${relationLabel(r)}</h2>`;
   if (r.type === "spouse") {
     html += `<label>Date de mariage</label><input type="text" class="dateFR" id="relDate" readonly value="${fmtDate(r.marriage)}" data-iso="${r.marriage || ""}" placeholder="Choisir une date">`;
+    html += `<label>Lieu de mariage</label><input type="text" id="relPlace" value="${escAttr(r.marriagePlace || "")}" placeholder="ex. Lyon, France">`;
   }
   html += `<div class="row">
       <button class="btn primary" id="relAddChild">Ajouter un enfant</button>
@@ -964,7 +968,7 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); draw();
   };
   document.getElementById("relAddChild").onclick = () => {
-    const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birth: "", marriage: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
+    const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birth: "", marriage: "", marriagePlace: "", death: "", photoKid: null, photoAdult: null, photoOld: null,
       x: (A.x + B.x)/2, y: Math.max(A.y, B.y) + 160 };
     state.members.push(nm);
     addParentEdge(A.id, nm.id);
@@ -973,6 +977,8 @@ function showLinkPanel(r, cx, cy) {
   };
   const relDate = document.getElementById("relDate");
   if (relDate) relDate.onchange = () => { r.marriage = relDate.dataset.iso || ""; save(); draw(); };
+  const relPlace = document.getElementById("relPlace");
+  if (relPlace) relPlace.onchange = () => { r.marriagePlace = relPlace.value.trim(); save(); draw(); };
 }
 
 // ---------- Choix du type de lien ----------
@@ -1178,7 +1184,7 @@ const FIELDS = [
   ["given1", "Prénom"], ["given2", "2e prénom"], ["given3", "3e prénom"],
   ["lastname", "Nom de famille"],
   ["maiden", "Nom de jeune fille"], ["birth", "Naissance"],
-  ["birthPlace", "Lieu de naissance"], ["job", "Métier"], ["marriage", "Mariage"],
+  ["birthPlace", "Lieu de naissance"], ["job", "Métier"], ["marriage", "Mariage"], ["marriagePlace", "Lieu de mariage"],
   ["death", "Décès"], ["deathPlace", "Lieu de décès"], ["sex", "Sexe"], ["notes", "Notes"]
 ];
 function normalizeName(s) {
@@ -1277,7 +1283,7 @@ function finishMerge(pending) {
     if (A == null || B == null) continue;
     const dup = state.relations.find(x => x.type === r.type &&
       ((x.a === A && x.b === B) || (x.a === B && x.b === A)));
-    if (!dup) state.relations.push({ id: nextId(), type: r.type, a: A, b: B, marriage: r.marriage || "" });
+    if (!dup) state.relations.push({ id: nextId(), type: r.type, a: A, b: B, marriage: r.marriage || "", marriagePlace: r.marriagePlace || "" });
   }
   save(); refreshFamList(); fitView(); closePanels(); draw();
   toast("Fusion terminée ✓");
@@ -1470,7 +1476,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.4";
+const APP_VERSION = "1.4.5";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

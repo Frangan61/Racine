@@ -398,13 +398,13 @@ function draw() {
 
     // "+" autour du membre sélectionné (ou survolé à la souris)
     if (selected || (hoverId === m.id && !isTouch)) {
-      drawPlus(p.x + r * 0.70, p.y + r * 0.70, "add", m);
+      drawPlus(p.x + r * 0.82, p.y + r * 0.82, "add", m);
     }
   }
 }
 
 function drawPlus(x, y, type, m) {
-  const s = 11 * cam.s;
+  const s = Math.max(11 * cam.s, 13);
   ctx.beginPath(); ctx.arc(x, y, s, 0, Math.PI * 2);
   ctx.fillStyle = "#3d8b5f"; ctx.fill();
   ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, 2 * cam.s); ctx.stroke();
@@ -454,7 +454,7 @@ cv.addEventListener("pointerdown", e => {
   last = pos(e);
 
   for (const p of plusHit) {
-    if (Math.hypot(w.x - p.x, w.y - p.y) < 20) { showAddChooser(p.member); return; }
+    if (Math.hypot((w.x - p.x) * cam.s, (w.y - p.y) * cam.s) < 30) { showAddChooser(p.member); return; }
   }
   const m = memberAt(w);
   if (m) { mode = "member-press"; startLongPress(m); return; }
@@ -1721,7 +1721,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.7.0";
+const APP_VERSION = "1.7.1";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

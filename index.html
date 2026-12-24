@@ -737,10 +737,11 @@ function openCal(field) {
   c.style.top = (rect.bottom + 6 + c.offsetHeight > window.innerHeight ? Math.max(8, rect.top - c.offsetHeight - 6) : rect.bottom + 6) + "px";
 }
 document.addEventListener("click", function (e) {
+  // Capture : ce test doit se faire AVANT que les boutons du calendrier ne le redessinent
   const f = e.target && e.target.closest ? e.target.closest(".dateFR") : null;
   if (f) { openCal(f); return; }
   if (calEl && calEl.style.display === "block" && !calEl.contains(e.target)) closeCal();
-});
+}, true);
 
 // Agrandissement d'une photo en plein écran
 const lightbox = document.getElementById("lightbox");
@@ -1469,7 +1470,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.3";
+const APP_VERSION = "1.4.4";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

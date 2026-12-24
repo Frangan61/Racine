@@ -501,7 +501,11 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (mode === "member-press" && !moved) {
     const w = toWorldP(e); const m = memberAt(w);
-    if (m) { selectedId = m.id; showMemberCard(m); }
+    if (m) {
+      // 1er appui : selectionner (affiche le +) ; 2e appui : ouvrir la fiche
+      if (selectedId === m.id) showMemberCard(m);
+      else selectedId = m.id;
+    }
   } else if (mode === "member-move" && moveM) {
     save();
     const w = toWorldP(e); const target = memberAt(w);
@@ -1721,7 +1725,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.7.1";
+const APP_VERSION = "1.7.2";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

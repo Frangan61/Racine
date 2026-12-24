@@ -55,7 +55,7 @@
 </div>
 
 <canvas id="cv"></canvas>
-<div id="hint">Cercle : infos · + : ajouter un proche · Appui long + glisser : créer un lien · Cœur : voir le lien</div>
+<div id="hint">Cercle : infos · + : ajouter un proche · Appui long : déplacer un cercle (posé sur un autre cercle : créer un lien) · Cœur : voir le lien</div>
 
 <div id="memberPanel" class="panel hidden"></div>
 <div id="linkPanel" class="panel hidden"></div>
@@ -425,7 +425,7 @@ let isTouch = false;
 const pointers = new Map();
 
 let mode = null, last = null, pinchDist = 0, longTimer = null, moved = false;
-let linkDrag = null;
+let linkDrag = null, moveM = null;
 
 function pos(e) { return { x: e.clientX * devicePixelRatio, y: e.clientY * devicePixelRatio }; }
 function toWorldP(e) { const p = pos(e); return toWorld(p.x, p.y); }
@@ -434,8 +434,8 @@ function startLongPress(m) {
   clearTimeout(longTimer);
   longTimer = setTimeout(() => {
     if (mode !== "member-press" || moved) return;
-    mode = "link-drag";
-    linkDrag = { fromM: m, to: null };
+    mode = "member-move";
+    moveM = m;
     if (navigator.vibrate) navigator.vibrate(30);
     closePanels();
   }, 450);
@@ -488,6 +488,9 @@ cv.addEventListener("pointermove", e => {
   if (mode === "pan" || mode === "member-press") {
     if (mode === "member-press" && moved) clearTimeout(longTimer);
     cam.x -= dx / cam.s; cam.y -= dy / cam.s;
+  } else if (mode === "member-move") {
+    const wm = toWorldP(e);
+    if (moveM) { moveM.x = wm.x; moveM.y = wm.y; }
   } else if (mode === "link-drag") {
     linkDrag.to = toWorldP(e);
   }
@@ -501,6 +504,11 @@ function endPointer(e) {
   if (mode === "member-press" && !moved) {
     const w = toWorldP(e); const m = memberAt(w);
     if (m) { selectedId = m.id; showMemberCard(m); }
+  } else if (mode === "member-move" && moveM) {
+    save();
+    const w = toWorldP(e); const target = memberAt(w);
+    if (target && target.id !== moveM.id) showTypeChooser(moveM, target, e.clientX, e.clientY);
+    moveM = null;
   } else if (mode === "link-drag" && linkDrag) {
     const w = toWorldP(e); const target = memberAt(w);
     if (target && target.id !== linkDrag.fromM.id) {
@@ -1546,7 +1554,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.9";
+const APP_VERSION = "1.5.0";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

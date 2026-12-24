@@ -1342,8 +1342,7 @@ document.getElementById("btnInstall").onclick = async () => {
   if (!installPrompt) return;
   installPrompt.prompt();
   await installPrompt.userChoice;
-  installPrompt = null;
-  document.getElementById("btnInstall").style.display = "none";
+  installPrompt = null;  document.getElementById("btnInstall").style.display = "none";
 };
 
 // ---------- Recentrer ----------
@@ -1365,7 +1364,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

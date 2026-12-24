@@ -710,8 +710,13 @@ function autoLayout() {
     if (s !== null && !parentIdsOf(s).length && s < cur.id) cur = byId(s);
     return cur;
   };
-  const isHead = (m) => !parentIdsOf(m.id).length &&
-    !(spouseIdOf(m.id) !== null && !parentIdsOf(spouseIdOf(m.id)).length && spouseIdOf(m.id) < m.id);
+  const isHead = (m) => {
+    if (parentIdsOf(m.id).length) return false;
+    const s = spouseIdOf(m.id);
+    if (s === null) return true;
+    if (parentIdsOf(s).length) return false; // le conjoint a des parents : son unite me placera a cote de lui
+    return s > m.id; // couple sans parents des deux cotes : une seule tete (la plus petite id)
+  };
   const heads = state.members.filter(isHead);
 
   const placedHeads = new Set(), placedAll = new Set(), placedKids = new Set(), memo = new Map();
@@ -755,8 +760,8 @@ function autoLayout() {
   const queue = [], seen = new Set();
   const enqueueBlockOf = (m) => { if (!m) return; const h = blockHeadOf(m); if (!seen.has(h.id)) { seen.add(h.id); queue.push(h); } };
   if (state.meId != null) enqueueBlockOf(byId(state.meId));
+  let cursor = 0;
   const processQueue = () => {
-    let cursor = 0;
     while (queue.length) {
       const h = queue.shift();
       if (placedHeads.has(h.id)) continue;
@@ -1678,7 +1683,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.6.1";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

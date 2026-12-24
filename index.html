@@ -56,7 +56,7 @@
 </div>
 
 <canvas id="cv"></canvas>
-<div id="hint">Cercle : infos · + : ajouter un proche · Appui long : déplacer un cercle (posé sur un autre cercle : créer un lien) · Cœur : voir le lien</div>
+<div id="hint">Cercle : infos · + : ajouter un proche · Appui long : déplacer (posé sur un cercle : créer un lien) · Traits : liens du sang et mariages</div>
 
 <div id="memberPanel" class="panel hidden"></div>
 <div id="linkPanel" class="panel hidden"></div>
@@ -398,10 +398,7 @@ function draw() {
 
     // "+" autour du membre sélectionné (ou survolé à la souris)
     if (selected || (hoverId === m.id && !isTouch)) {
-      drawPlus(p.x, p.y - r - PLUS * cam.s, "parent", m);
-      drawPlus(p.x, p.y + r + PLUS * cam.s, "child", m);
-      drawPlus(p.x - r - PLUS * cam.s, p.y, "sibling", m);
-      drawPlus(p.x + r + PLUS * cam.s, p.y, "spouse", m);
+      drawPlus(p.x + r * 0.70, p.y + r * 0.70, "add", m);
     }
   }
 }
@@ -457,7 +454,7 @@ cv.addEventListener("pointerdown", e => {
   last = pos(e);
 
   for (const p of plusHit) {
-    if (Math.hypot(w.x - p.x, w.y - p.y) < 16) { addRelative(p.member, p.type); return; }
+    if (Math.hypot(w.x - p.x, w.y - p.y) < 20) { showAddChooser(p.member); return; }
   }
   const m = memberAt(w);
   if (m) { mode = "member-press"; startLongPress(m); return; }
@@ -559,19 +556,60 @@ cv.addEventListener("wheel", e => {
 }, { passive: false });
 
 // ---------- Ajout de proches via les "+" ----------
-function addRelative(m, type) {
-  const dx = { parent: 0, child: 0, sibling: -1, spouse: 1 }[type];
-  const dy = { parent: -1, child: 1, sibling: 0, spouse: 0 }[type];
-  const dist = 160;
-  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", nationality: "", death: "", deathPlace: "", sex: "", notes: "",
-    photoKid: null, photoAdult: null, photoOld: null, x: m.x + dx * dist, y: m.y + dy * dist };
+function showAddChooser(m) {
+  closePanels();
+  const mk = (t, label) => `<button class="btn" style="width:100%;margin:4px 0" data-a="${t}">${label}</button>`;
+  typeChooser.innerHTML = `
+    <h2>Ajouter un proche de ${escHTML(displayName(m))}</h2>
+    ${mk("child", "↓ Enfant (fils / fille)")}
+    ${mk("parent", "↑ Parent (père / mère)")}
+    ${mk("sibling", "≡ Frère / Sœur")}
+    ${mk("spouse", "♥ Mari / Femme")}
+    ${mk("aunt", "⊕ Tante / Tonton (frère ou sœur d'un parent)")}
+    ${mk("cousin", "⊕ Cousin(e) (enfant d'une tante ou d'un tonton)")}`;
+  typeChooser.classList.remove("hidden");
+  const sc = toScreen(m.x, m.y + 40);
+  typeChooser.style.left = Math.max(8, Math.min(sc.x + 10, innerWidth - 290)) + "px";
+  typeChooser.style.top = Math.max(56, sc.y - 60) + "px";
+  typeChooser.querySelectorAll("[data-a]").forEach(b => b.onclick = () => addRelativeByType(m, b.dataset.a));
+}
+function newRelativeOf(m) {
+  const nm = { id: nextId(), name: "", given1: "", given2: "", given3: "", lastname: "", maiden: "", birthPlace: "", job: "", birth: "", marriage: "", marriagePlace: "", nationality: "", death: "", deathPlace: "", notes: "", sex: "",
+    photoKid: null, photoAdult: null, photoOld: null, x: m.x, y: m.y };
   state.members.push(nm);
-  if (type === "child") addRelation("child", nm, m); // le nouveau cercle est l'enfant de m
-  else addRelation(type, m, nm);
+  return nm;
+}
+function addRelativeByType(m, type) {
+  closePanels();
+  let nm = null;
+  if (type === "aunt" || type === "cousin") {
+    const ps = parentIdsOf(m.id);
+    if (!ps.length) { toast("Ajoute d'abord un parent de cette personne"); return; }
+    const P = byId(ps[0]);
+    if (type === "aunt") {
+      // Tante/tonton = frere ou soeur du parent : relie par la ligne de fratrie (lien du sang)
+      nm = newRelativeOf(m);
+      addRelation("sibling", nm, P);
+      toast("Tante / Tonton ajouté(e)");
+    } else {
+      const S = siblingIdsOf(P.id);
+      if (!S.length) { toast("Ajoute d'abord une tante ou un tonton à un parent de cette personne"); return; }
+      // Cousin(e) = enfant de la tante/tonton : lien du sang uniquement avec son parent
+      nm = newRelativeOf(m);
+      addParentEdge(S[0], nm.id);
+      toast("Cousin(e) ajouté(e)");
+    }
+  } else {
+    nm = newRelativeOf(m);
+    if (type === "child") addRelation("child", nm, m);
+    else addRelation(type, m, nm);
+    toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : "Conjoint ajouté");
+  }
+  if (!nm) return;
   selectedId = nm.id;
   autoLayout(); save(); draw();
   cam.x = nm.x; cam.y = nm.y;
-  toast(type === "parent" ? "Parent ajouté" : type === "child" ? "Enfant ajouté" : type === "sibling" ? "Frère / sœur ajouté" : "Conjoint ajouté");
+  showMemberPanel(nm);
 }
 
 // --- Déduction automatique des liens familiaux ---
@@ -1683,7 +1721,7 @@ function fitView() {
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 document.getElementById("btnAuto").onclick = () => { autoLayout(); save(); fitView(); draw(); toast("Arbre rangé"); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.6.1";
+const APP_VERSION = "1.7.0";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

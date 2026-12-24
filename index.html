@@ -305,7 +305,7 @@ function draw() {
       ctx.font = `${Math.max(8, 11 * cam.s)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("♥", mid.x, mid.y);
       // Très zoomé : la date de mariage apparaît près du cœur
-      if (r.marriage && cam.s >= 1.3) {
+      if (r.marriage && cam.s >= 3) {
         ctx.fillStyle = "#8a8272";
         ctx.font = `${Math.max(7, 9 * cam.s)}px sans-serif`;
         ctx.fillText("m. " + fmtDate(r.marriage) + (r.marriagePlace ? " · " + r.marriagePlace : ""), mid.x, mid.y + 12 * cam.s);
@@ -352,8 +352,8 @@ function draw() {
 
     // Niveau de détail selon le zoom :
     //  très dézoomé : cercles seuls ; zoom moyen : prénom ; zoom fort : tout
-    if ((m.given1 || m.lastname) && cam.s >= 0.32) {
-      if (cam.s < 0.7) {
+    if ((m.given1 || m.lastname) && cam.s >= 2) {
+      if (cam.s < 3) {
         // Zoom moyen : premier prénom uniquement
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillStyle = "#2c3e50";
@@ -384,15 +384,11 @@ function draw() {
         ctx.fillText(fmtDate(m.birth) + (m.birthPlace ? " · " + m.birthPlace : ""), p.x, p.y + r + baseY * cam.s);
         baseY += 14;
       }
-      if (m.job) {
-        ctx.fillStyle = "#3a6ea5"; ctx.font = `italic ${Math.max(7, 10 * cam.s)}px sans-serif`;
-        ctx.fillText(m.job, p.x, p.y + r + baseY * cam.s);
-      }
       }
     }
 
     // Badge "MOI" (étoile dorée au-dessus du cercle, visible dès qu'on distingue les prénoms)
-    if (state.meId === m.id && cam.s >= 0.32) {
+    if (state.meId === m.id && cam.s >= 2) {
       ctx.fillStyle = "#e2a50d";
       ctx.font = `bold ${Math.max(10, r * 0.55)}px sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -1531,7 +1527,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.7";
+const APP_VERSION = "1.4.8";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {

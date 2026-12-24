@@ -643,6 +643,79 @@ function fmtDate(d) {
   return (+m[3]) + " " + MOIS_FR[+m[2] - 1] + " " + m[1];
 }
 
+// ---------- Calendrier français (remplace le sélecteur natif, qui suivait la langue du navigateur) ----------
+const CAL_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+let calField = null, calY = 0, calM = 0, calEl = null;
+function ensureCal() {
+  if (calEl) return calEl;
+  calEl = document.createElement("div");
+  calEl.style.cssText = "position:fixed;z-index:60;background:#fffdf7;border:1px solid #8b7d5f;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.3);padding:10px;font-size:14px;width:252px;display:none";
+  document.body.appendChild(calEl);
+  return calEl;
+}
+function closeCal() { if (calEl) calEl.style.display = "none"; }
+function renderCal() {
+  const c = ensureCal();
+  const iso = calField ? (calField.dataset.iso || "") : "";
+  const nb = new Date(calY, calM + 1, 0).getDate();
+  const start = (new Date(calY, calM, 1).getDay() + 6) % 7;
+  let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
+    '<button id="calPrev" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">◀</button>' +
+    '<b style="color:#2c3e50">' + CAL_MOIS[calM] + " " + calY + '</b>' +
+    '<button id="calNext" style="border:none;background:none;font-size:17px;cursor:pointer;padding:2px 8px">▶</button></div>' +
+    '<table style="width:100%;border-collapse:collapse"><tr>';
+  ["L", "M", "M", "J", "V", "S", "D"].forEach(function (d) {
+    html += '<td style="color:#8a8272;font-size:11px;padding:2px 0;text-align:center">' + d + "</td>";
+  });
+  html += "</tr><tr>";
+  let col = 0;
+  for (let i = 0; i < start; i++) { html += "<td></td>"; col++; }
+  for (let d = 1; d <= nb; d++) {
+    const cur = calY + "-" + String(calM + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    const sel = cur === iso;
+    html += '<td><div class="calDay" data-d="' + cur + '" style="text-align:center;padding:5px 0;border-radius:8px;cursor:pointer;' +
+      (sel ? "background:#3a6ea5;color:#fff" : "") + '">' + d + "</div></td>";
+    col++;
+    if (col === 7 && d < nb) { html += "</tr><tr>"; col = 0; }
+  }
+  html += "</tr></table>" +
+    '<div style="display:flex;gap:6px;margin-top:10px">' +
+    '<button id="calClear" style="flex:1;border:1px solid #8b7d5f;background:#f6f2e8;color:#2c3e50;border-radius:8px;padding:7px;cursor:pointer">Effacer</button>' +
+    '<button id="calClose" style="flex:1;border:none;background:#8b7d5f;color:#fff;border-radius:8px;padding:7px;cursor:pointer">Fermer</button></div>';
+  c.innerHTML = html;
+  document.getElementById("calPrev").onclick = function () { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
+  document.getElementById("calNext").onclick = function () { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
+  document.getElementById("calClear").onclick = function () {
+    if (calField) { calField.dataset.iso = ""; calField.value = ""; if (calField.onchange) calField.onchange(); }
+    closeCal();
+  };
+  document.getElementById("calClose").onclick = closeCal;
+  c.querySelectorAll(".calDay").forEach(function (el) {
+    el.onclick = function () {
+      if (calField) { calField.dataset.iso = el.dataset.d; calField.value = fmtDate(el.dataset.d); if (calField.onchange) calField.onchange(); }
+      closeCal();
+    };
+  });
+}
+function openCal(field) {
+  calField = field;
+  const iso = field.dataset.iso || "";
+  const now = new Date();
+  calY = /^d{4}-d{2}/.test(iso) ? +iso.slice(0, 4) : now.getFullYear();
+  calM = /^d{4}-d{2}/.test(iso) ? +iso.slice(5, 7) - 1 : now.getMonth();
+  renderCal();
+  const rect = field.getBoundingClientRect();
+  const c = ensureCal();
+  c.style.display = "block";
+  c.style.left = Math.max(8, Math.min(window.innerWidth - 268, rect.left)) + "px";
+  c.style.top = (rect.bottom + 6 + c.offsetHeight > window.innerHeight ? Math.max(8, rect.top - c.offsetHeight - 6) : rect.bottom + 6) + "px";
+}
+document.addEventListener("click", function (e) {
+  const f = e.target && e.target.closest ? e.target.closest(".dateFR") : null;
+  if (f) { openCal(f); return; }
+  if (calEl && calEl.style.display === "block" && !calEl.contains(e.target)) closeCal();
+});
+
 // Agrandissement d'une photo en plein écran
 const lightbox = document.getElementById("lightbox");
 function showPhotoFullscreen(src, label) {
@@ -718,13 +791,13 @@ function showMemberPanel(m) {
     <input type="text" id="fLast" value="${escAttr(m.lastname || "")}" placeholder="ex. Dupont">
     <label>Nom de jeune fille (nom de naissance, si changé après mariage)</label>
     <input type="text" id="fMaiden" value="${escAttr(m.maiden || "")}" placeholder="ex. Dupont">
-    <label>Date de naissance</label><input type="date" id="fBirth" value="${m.birth}">
+    <label>Date de naissance</label><input type="text" class="dateFR" id="fBirth" readonly value="${fmtDate(m.birth)}" data-iso="${m.birth || ""}" placeholder="Choisir une date">
     <label>Lieu de naissance</label>
     <input type="text" id="fBirthPlace" value="${escAttr(m.birthPlace || "")}" placeholder="ex. Lyon, France">
     <label>Métier</label>
     <input type="text" id="fJob" value="${escAttr(m.job || "")}" placeholder="ex. Boulanger">
-    <label>Date de mariage</label><input type="date" id="fMarriage" value="${m.marriage}">
-    <label>Date de décès (vide si vivant)</label><input type="date" id="fDeath" value="${m.death}">
+    <label>Date de mariage</label><input type="text" class="dateFR" id="fMarriage" readonly value="${fmtDate(m.marriage)}" data-iso="${m.marriage || ""}" placeholder="Choisir une date">
+    <label>Date de décès (vide si vivant)</label><input type="text" class="dateFR" id="fDeath" readonly value="${fmtDate(m.death)}" data-iso="${m.death || ""}" placeholder="Choisir une date">
     <label>Lieu de décès</label>
     <input type="text" id="fDeathPlace" value="${escAttr(m.deathPlace || "")}" placeholder="ex. Paris, France">
     <label>Sexe</label>
@@ -787,11 +860,11 @@ function showMemberPanel(m) {
     m.lastname = document.getElementById("fLast").value.trim();
     syncName(m);
     m.maiden = document.getElementById("fMaiden").value.trim();
-    m.birth = document.getElementById("fBirth").value;
+    m.birth = document.getElementById("fBirth").dataset.iso || "";
     m.birthPlace = document.getElementById("fBirthPlace").value.trim();
     m.job = document.getElementById("fJob").value.trim();
-    m.marriage = document.getElementById("fMarriage").value;
-    m.death = document.getElementById("fDeath").value;
+    m.marriage = document.getElementById("fMarriage").dataset.iso || "";
+    m.death = document.getElementById("fDeath").dataset.iso || "";
     m.deathPlace = document.getElementById("fDeathPlace").value.trim();
     m.sex = document.getElementById("fSex").value;
     m.notes = document.getElementById("fNotes").value;
@@ -849,7 +922,7 @@ function showLinkPanel(r, cx, cy) {
   const A = byId(r.a), B = byId(r.b);
   let html = `<h2>${relationLabel(r)}</h2>`;
   if (r.type === "spouse") {
-    html += `<label>Date de mariage</label><input type="date" id="relDate" value="${r.marriage || ""}">`;
+    html += `<label>Date de mariage</label><input type="text" class="dateFR" id="relDate" readonly value="${fmtDate(r.marriage)}" data-iso="${r.marriage || ""}" placeholder="Choisir une date">`;
   }
   html += `<div class="row">
       <button class="btn primary" id="relAddChild">Ajouter un enfant</button>
@@ -872,7 +945,7 @@ function showLinkPanel(r, cx, cy) {
     activeRelation = null; save(); closePanels(); selectedId = nm.id; showMemberPanel(nm); draw();
   };
   const relDate = document.getElementById("relDate");
-  if (relDate) relDate.onchange = () => { r.marriage = relDate.value; save(); draw(); };
+  if (relDate) relDate.onchange = () => { r.marriage = relDate.dataset.iso || ""; save(); draw(); };
 }
 
 // ---------- Choix du type de lien ----------
@@ -1370,7 +1443,7 @@ function fitView() {
 }
 document.getElementById("btnZoomFit").onclick = () => { fitView(); draw(); };
 // ---------- Version et mise à jour ----------
-const APP_VERSION = "1.4.1";
+const APP_VERSION = "1.4.2";
 async function checkUpdate() {
   if (!navigator.onLine) return;
   try {
